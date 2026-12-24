@@ -6,7 +6,7 @@ import { readTrack, type TrackFile } from '../shared/tracks'
 import { ffmpeg, type Probe, type Stream } from './ffmpeg'
 import { prefsOf, workPath } from './folders'
 import { recognize } from './ocr'
-import { readPgs } from './pgs'
+import { type Picture, readPgs, toColorPng } from './pgs'
 import { serve } from './protocol'
 import { settings } from './settings'
 import { cacheDir } from './storage'
@@ -53,6 +53,16 @@ function shared(key: string, work: () => Promise<TrackFile[]>): Promise<TrackFil
 
 interface Recognized { text: string; pictures: { start: number; end: number; file: string }[] }
 
+/** The pictures in their own colours, for the video. */
+async function saveColors(images: Picture[], dir: string): Promise<void> {
+  if (existsSync(dir)) return
+  const part = `${dir}-part`
+  await rm(part, { recursive: true, force: true })
+  await mkdir(part)
+  for (const [i, p] of images.entries()) await writeFile(join(part, `${i}.png`), toColorPng(p))
+  await rename(part, dir)
+}
+
 /** Blu-ray subtitles are images. The result and the images stay in the cache. */
 async function imageTracks(path: string, streams: Stream[], onStart: () => void): Promise<TrackFile[]> {
   const { languages } = settings().ocr
@@ -71,7 +81,8 @@ async function imageTracks(path: string, streams: Stream[], onStart: () => void)
     if (seen.has(key)) continue
     seen.add(key)
     const language = languages[stream.tags!.language]
-    const dir = `${file}-${language}`
+    const dir = `${file}-${language}-${key}`
+    // Another version can read other pictures from the same file: the key keeps their results apart.
     if (!existsSync(dir)) {
       const part = `${dir}-part`
       await rm(part, { recursive: true, force: true })
@@ -84,10 +95,15 @@ async function imageTracks(path: string, streams: Stream[], onStart: () => void)
       await writeFile(join(part, 'track.json'), JSON.stringify({ text, pictures: saved } satisfies Recognized))
       await rename(part, dir)
     }
+    const colors = `${file}-color-${key}`
+    await saveColors(images, colors)
     const { text, pictures } = JSON.parse(await readFile(join(dir, 'track.json'), 'utf8')) as Recognized
     tracks.push({
       id: streamId(stream), label: `${streamLabel(stream)} (розпізнано)`, text,
-      pictures: pictures.map((p) => ({ start: p.start, end: p.end, url: serve(join(dir, p.file)) }))
+      pictures: pictures.map((p, i) => {
+        const { x, y, width, height, screenWidth, screenHeight } = images[i]
+        return { start: p.start, end: p.end, url: serve(join(dir, p.file)), colorUrl: serve(join(colors, `${i}.png`)), x, y, width, height, screenWidth, screenHeight }
+      })
     })
   }
   return tracks

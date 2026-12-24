@@ -113,7 +113,7 @@ test('the "Actor" field is the name', () => {
 })
 
 test('the picture of a line comes from the track of the line', () => {
-  const track = (id: string, text: string) => readTrack({ id, label: id, text: ass(`Dialogue: 0,0:00:01.00,0:00:02.50,Default,,0,0,0,,${text}`), pictures: [{ start: 1000, end: 2500, url: id }] })
+  const track = (id: string, text: string) => readTrack({ id, label: id, text: ass(`Dialogue: 0,0:00:01.00,0:00:02.50,Default,,0,0,0,,${text}`), pictures: [{ start: 1000, end: 2500, url: id, colorUrl: id, x: 0, y: 0, width: 1, height: 1, screenWidth: 1920, screenHeight: 1080 }] })
   const tracks = [track('ja', 'こんにちは'), track('en', 'Hello')]
   const [line] = asOriginal(parseAss(ass('Dialogue: 0,0:00:01.00,0:00:02.50,Default,,0,0,0,,Hello'))).lines
   expect(pictureAt(tracks, line, 'en')?.url).toBe('en')

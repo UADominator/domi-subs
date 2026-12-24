@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import JASSUB from 'jassub'
 import fallbackFont from 'jassub/dist/default.woff2?url'
 import { Captions, Eye, FolderOpen, Pause, Play, Repeat, SkipBack, SkipForward, StepBack, StepForward, TextSelect, Volume2, VolumeX } from 'lucide-react'
 import { type Doc, parseAss, serializeAss } from '../../../shared/document'
 import { formatTime } from '../../../shared/time'
+import { originalPictures } from '../../../shared/tracks'
 import { COMMANDS, hint } from '../state/commands'
 import { addCaught, editor } from '../state/editor'
 import { loadVideoFonts } from '../state/fonts'
@@ -12,6 +13,7 @@ import { attempt, fail, notify } from '../state/notice'
 import { player } from '../state/player'
 import { preview } from '../state/preview'
 import { project } from '../state/project'
+import { PictureSubtitles } from './PictureSubtitles'
 import { SignOverlay } from './SignOverlay'
 import { IconButton, Menu, MenuItem } from './ui'
 
@@ -60,23 +62,24 @@ class Screen {
   }
 }
 
-function useSubtitles(video: React.RefObject<HTMLVideoElement | null>, url: string | null, original: boolean, overlay: Doc | null): void {
+function useSubtitles(video: React.RefObject<HTMLVideoElement | null>, url: string | null, original: boolean, overlay: Doc | null, hidden: boolean): void {
   const { doc: translation } = editor.use()
   const doc = overlay ?? translation
+  const textOf = (d: Doc): string => subtitles(hidden ? { ...d, lines: [] } : d, original)
   const { doc: draft } = preview.use()
   const screen = useRef<Screen | null>(null)
 
   useEffect(() => {
     if (!url || !video.current) return
-    const next = new Screen(video.current, subtitles(overlay ?? editor.get().doc, original), project.get().video?.fontUrls ?? [])
+    const next = new Screen(video.current, textOf(overlay ?? editor.get().doc), project.get().video?.fontUrls ?? [])
     screen.current = next
     return () => { screen.current = null; next.close() }
   }, [url])
   useEffect(() => {
-    if (draft && !overlay) { screen.current?.show(subtitles(draft, original)).catch(fail); return }
-    const timer = setTimeout(() => screen.current?.show(subtitles(doc, original)).catch(fail), REDRAW_DELAY_MS)
+    if (draft && !overlay) { screen.current?.show(textOf(draft)).catch(fail); return }
+    const timer = setTimeout(() => screen.current?.show(textOf(doc)).catch(fail), REDRAW_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [doc, draft, original])
+  }, [doc, draft, original, hidden])
 }
 
 /** Other subtitles on the video, only for viewing. */
@@ -143,7 +146,8 @@ function PlayModeMenu() {
 }
 
 export function Video() {
-  const { video } = project.use()
+  const { video, tracks } = project.use()
+  const { doc } = editor.use()
   const { volume, muted, tab } = layout.use()
   const el = useRef<HTMLVideoElement>(null)
   const [url, setUrl] = useState<string | null>(null)
@@ -152,7 +156,11 @@ export function Video() {
   const [catching, setCatching] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [overlay, setOverlay] = useState<Overlay | null>(null)
-  useSubtitles(el, url, original, overlay?.doc ?? null)
+  const pictures = useMemo(() => {
+    if (overlay) return tracks.find((t) => t.id === overlay.id)?.pictures ?? []
+    return original ? originalPictures(tracks, doc, video?.sourceTrack ?? null) : []
+  }, [overlay, original, tracks, doc, video])
+  useSubtitles(el, url, original, overlay?.doc ?? null, pictures.length > 0)
   useEffect(() => setOverlay(null), [video])
   useEffect(() => { loadVideoFonts(video?.fontUrls ?? []).catch(fail) }, [video])
 
@@ -196,6 +204,7 @@ export function Video() {
       <div className={`screen ${catching ? 'catching' : ''}`}>
         <video ref={el} src={url ?? undefined} preload="auto" onClick={(e) => { if (catching) catchAt(e.clientX, e.clientY).catch(fail); else player.toggle() }} onLoadedMetadata={onReady}
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => { if (url) playCopy() }} />
+        {pictures.length > 0 && <PictureSubtitles pictures={pictures} />}
         {tab === 'signs' && !catching && !overlay && <SignOverlay />}
       </div>
       <div className="bar">
