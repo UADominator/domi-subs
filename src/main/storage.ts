@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { app, shell } from 'electron'
 import { FRAGMENT_EXT, type Fragment, fragmentFile, parseFragment } from '../shared/fragment'
@@ -103,10 +103,16 @@ const fragmentPath = (file: string): string => {
   return join(libraryDir(), file)
 }
 
-export async function saveFragment(f: Fragment): Promise<void> {
+export async function saveFragment(f: Fragment, keepsOld = false): Promise<void> {
   const file = fragmentFile(f.name)
   if (file === FRAGMENT_EXT) throw new Error('Введіть назву фрагмента')
   await mkdir(libraryDir(), { recursive: true })
+  if (keepsOld && existsSync(fragmentPath(file))) {
+    // Trash a copy: after a failure the old file is still in place.
+    const copy = `${file.slice(0, -FRAGMENT_EXT.length)} ${Date.now()}${FRAGMENT_EXT}`
+    await copyFile(fragmentPath(file), fragmentPath(copy))
+    try { await deleteFragment(copy) } finally { await rm(fragmentPath(copy), { force: true }) }
+  }
   await writeSafe(fragmentPath(file), JSON.stringify(f, null, 2))
 }
 export const deleteFragment = (file: string): Promise<void> => shell.trashItem(resolve(fragmentPath(file)))

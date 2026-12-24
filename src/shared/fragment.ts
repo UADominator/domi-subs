@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { byTime, type Doc, insertLines, type Line, newLine, STATUSES } from './document'
 import { inSegment, setSegment } from './segments'
 import { addStyleRows, playRes, styleRows } from './styles'
+import { formatTime } from './time'
 
 /**
  * A reusable piece of subtitles (*.subfrag, JSON). Times count from the start of the piece.
@@ -57,11 +58,18 @@ export function fitsFrame(doc: Doc, f: Fragment): boolean {
   return f.width === width && f.height === height
 }
 
-/** A song replaces the lines at its place. Any other piece is added. */
+/** A song replaces the lines of its mark, or without a mark the lines at its place. Any other piece is added. */
 export function insertFragment(doc: Doc, f: Fragment, at: number, replaces = f.segment !== null): { doc: Doc; added: Line[] } {
   const added = f.lines.map((l) => newLine({ ...l, start: l.start + at, end: l.end + at })).sort(byTime)
   const place = { start: at, end: at + f.duration }
-  const kept = replaces ? doc.lines.filter((l) => !inSegment(l, place)) : doc.lines
+  const marked = doc.segments.find((s) => s.name === f.segment)
+  const kept = replaces ? doc.lines.filter((l) => !inSegment(l, marked ?? place)) : doc.lines
   const next = { ...doc, head: addStyleRows(doc.head, f.styles), lines: insertLines(kept, added) }
-  return { added, doc: f.segment ? setSegment(next, { name: f.segment, ...place }) : next }
+  // The mark stops before a line that stays, else the next insert would delete that line.
+  const stays = replaces ? Math.min(...kept.filter((l) => inSegment(l, place)).map((l) => l.start)) : Infinity
+  if (added.some((l) => l.start >= stays)) {
+    throw new Error(`Пісня довша за позначку «${f.segment}» і накладається на рядок після неї (${formatTime(stays)}). Подовжте позначку, щоб замінити й цей рядок, або приберіть її, щоб лише додати пісню`)
+  }
+  const end = Math.min(place.end, stays)
+  return { added, doc: f.segment && (replaces || !marked) ? setSegment(next, { name: f.segment, start: at, end }) : next }
 }

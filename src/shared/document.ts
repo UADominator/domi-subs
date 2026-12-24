@@ -82,7 +82,7 @@ const isSection = (row: string): boolean => /^\s*\[[^\]]+\]\s*$/.test(row)
 const isFormat = (row: string): boolean => /^format\s*:/i.test(row)
 
 function readEvent(row: string, fields: string[]): Line | null {
-  const m = /^(Dialogue|Comment)\s*:\s?(.*)$/i.exec(row)
+  const m = /^(Dialogue|Comment)\s*:\s?(.*)$/is.exec(row)
   if (!m) return null
   const parts = m[2].split(',')
   const values = Object.fromEntries(fields.map((f, i) =>
@@ -161,6 +161,10 @@ export function serializeAss(doc: Doc, clean = false): string {
   const tail = doc.tail ? ['', doc.tail] : []
   return `\uFEFF${[doc.head, ...segments, ...lines, ...tail].join('\n').replace(/\n/g, '\r\n')}\r\n`
 }
+
+/** original = the text to translate from, where a line has one. */
+export const subtitlesFor = (doc: Doc, original: boolean): string =>
+  serializeAss(original ? { ...doc, lines: doc.lines.map((l) => ({ ...l, text: l.orig ?? l.text })) } : doc, true)
 
 /** Turns plain subtitles into a document that waits for a translation. */
 export const asOriginal = (doc: Doc): Doc => ({

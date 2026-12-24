@@ -5,6 +5,7 @@ import { fragmentFile } from '../../../shared/fragment'
 import { inSegment, segmentsFromChapters } from '../../../shared/segments'
 import { formatTime } from '../../../shared/time'
 import { editor, fragmentOf, markSegment, pasteFragment, removeSegment, select } from '../state/editor'
+import { library, refreshLibrary } from '../state/library'
 import { attempt, fail } from '../state/notice'
 import { player } from '../state/player'
 import { project } from '../state/project'
@@ -42,11 +43,10 @@ export function FragmentsPanel() {
   const { doc, selected } = editor.use()
   const { video, path } = project.use()
   const { segments } = useSettings()
-  const [items, setItems] = useState<LibraryItem[]>([])
+  const { items } = library.use()
   const [draft, setDraft] = useState<Draft | null>(null)
-  const refresh = (): Promise<void> => window.api.library().then(setItems)
   useEffect(() => {
-    const load = (): void => { refresh().catch(fail) }
+    const load = (): void => { refreshLibrary().catch(fail) }
     load()
     // Files can change while the user is in the library folder.
     window.addEventListener('focus', load)
@@ -65,7 +65,7 @@ export function FragmentsPanel() {
     if (items.some((i) => i.fragment.name === fragment.name || i.file.toLowerCase() === file) && !confirm(`Фрагмент «${fragment.name}» уже існує. Замінити його?`)) return
     await window.api.saveFragment(fragment)
     setDraft(null)
-    await refresh()
+    await refreshLibrary()
   })
   const insert = ({ fragment }: LibraryItem): (() => void) => attempt(() => pasteFragment(fragment))
   return (
@@ -83,7 +83,7 @@ export function FragmentsPanel() {
         <div key={item.file} className="card song">
           <span className="title" data-tip={item.fragment.name}>{item.fragment.name}<small>Рядків: {item.fragment.lines.length}, {formatTime(item.fragment.duration).slice(2, -3)}</small></span>
           <button disabled={!path} onClick={insert(item)} data-tip={item.fragment.segment ? `Вставити на місце «${item.fragment.segment}»` : 'Вставити з поточного моменту'}>Вставити</button>
-          <IconButton icon={Trash2} label="Перемістити в кошик" onClick={attempt(async () => { await window.api.deleteFragment(item.file); await refresh() })} />
+          <IconButton icon={Trash2} label="Перемістити в кошик" onClick={attempt(async () => { await window.api.deleteFragment(item.file); await refreshLibrary() })} />
         </div>
       ))}
     </div>

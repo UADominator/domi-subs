@@ -1,5 +1,5 @@
 import { type Line, newId } from './document'
-import { baseOf, defaultPoint, lookOf, pathOf, type Point, pointAt, styleOf, tagsOf, withPrefix } from './signs'
+import { baseOf, defaultPoint, editTags, lookOf, pathOf, type Point, pointAt, shiftSign, styleOf, tagsOf, withPrefix } from './signs'
 import { num, numbers, readTags, type Tag, writeTags } from './tags'
 
 interface Look extends Point { scaleX: number; scaleY: number; angle: number }
@@ -164,6 +164,86 @@ function writeKeys(layer: Line[], keys: Key[], head: string): Line[] {
 export function changeKeys(layers: Line[][], head: string, change: (keys: Key[]) => Key[]): Line[] {
   const keys = readLayers(layers, head)
   return layers.flatMap((layer, i) => writeKeys(layer, change(keys[i]), head)).sort((a, b) => a.start - b.start)
+}
+
+const LOOK_OF_TAG: Record<string, 'scaleX' | 'scaleY' | 'angle'> = { fscx: 'scaleX', fscy: 'scaleY', frz: 'angle', fr: 'angle' }
+
+/** With the animations that are not a part of the points. */
+function animatedLook(line: Line, look: Key, head: string): Key {
+  const length = line.end - line.start
+  const next = { ...look }
+  for (const { times: [from, to], accel, tags } of readMotion(line, head).animations) {
+    const time = look.time - line.start
+    // libass reads an end of 0 as "the whole line".
+    const end = to || length
+    const part = time < from ? 0 : time >= end ? 1 : ((time - from) / (end - from)) ** accel
+    for (const { name, value } of tags) {
+      const field = LOOK_OF_TAG[name]
+      const [target] = numbers(value)
+      if (field && target !== undefined) next[field] += (target - next[field]) * part
+    }
+  }
+  return next
+}
+
+const withoutAnimated = (line: Line, isDropped: (name: string) => boolean): Line => editTags(line, (tags) => tags.flatMap((t) => {
+  const at = t.name === 't' ? t.value.indexOf('\\') : -1
+  if (at < 0) return [t]
+  const kept = readTags(t.value.slice(at, -1)).filter((inner) => !isDropped(inner.name))
+  return kept.length ? [{ ...t, value: `${t.value.slice(0, at)}${writeTags(kept).slice(1, -1)})` }] : []
+}))
+
+/** What is not given stays as it is at that time. */
+export type GivenPoint = { time: number } & Partial<Look>
+
+/**
+ * The first layer gets the given positions, the others keep their distance to it.
+ * The look stands still before the first point and after the last one. One point = the whole sign stands still.
+ */
+export function setPoints(layers: Line[][], head: string, given: GivenPoint[]): Line[] {
+  const all = readLayers(layers, head)
+  const [start, end] = [all[0][0].time, all[0].at(-1)!.time]
+  if (end - start < MIN_PART_MS) throw new Error(`An animation needs a line of at least ${MIN_PART_MS} ms`)
+  const points = given.map((p) => {
+    // .ass times have a step of 10 ms.
+    const time = Math.round(p.time / 10) * 10
+    if (time <= start - MIN_PART_MS || time >= end + MIN_PART_MS) throw new Error(`Point ${p.time} is outside of the sign, ${start}-${end}`)
+    return { ...p, time }
+  }).sort((a, b) => a.time - b.time)
+  if (!points.length) throw new Error('No points')
+  if (points[0].time < start + MIN_PART_MS) points[0] = { ...points[0], time: start }
+  if (points.at(-1)!.time > end - MIN_PART_MS) points[points.length - 1] = { ...points.at(-1)!, time: end }
+  const isStill = points.length === 1
+  /** "at" is the moment that gives the missing values. */
+  const held = points.map((p) => ({ ...p, at: p.time }))
+  if (isStill) held.splice(0, 1, { ...held[0], time: start }, { ...held[0], time: end })
+  if (held[0].time > start) held.unshift({ ...held[0], time: start })
+  if (held.at(-1)!.time < end) held.push({ ...held.at(-1)!, time: end })
+  if (held.some((p, i) => i && p.time - held[i - 1].time < MIN_PART_MS)) {
+    throw new Error(`Points, the start and the end of the sign must be at least ${MIN_PART_MS} ms apart`)
+  }
+  // An old animation of a given value would override the points.
+  const isReplaced = (name: string): boolean => {
+    const field = LOOK_OF_TAG[name]
+    return !!field && (isStill || points.some((p) => p[field] !== undefined))
+  }
+  return layers.flatMap((layer, i) => {
+    const steps: Point[] = []
+    const keys = held.map((p): Key => {
+      const [own, first] = [exactLook(all[i], p.at), exactLook(all[0], p.at)]
+      const line = layer.find((l) => l.id === own.line)!
+      const shown = animatedLook(withoutAnimated(line, (name) => !isReplaced(name)), { ...own, time: p.at }, head)
+      const x = p.x === undefined ? own.x : p.x + own.x - first.x
+      const y = p.y === undefined ? own.y : p.y + own.y - first.y
+      const old = exactLook(all[i], p.time)
+      steps.push({ x: x - old.x, y: y - old.y })
+      return { time: p.time, line: old.line, x, y, scaleX: p.scaleX ?? shown.scaleX, scaleY: p.scaleY ?? shown.scaleY, angle: p.angle ?? shown.angle }
+    })
+    // A sign that moves whole takes its clip and rotation centre along.
+    const [by] = steps
+    const isShift = (by.x !== 0 || by.y !== 0) && steps.every((s) => Math.abs(s.x - by.x) < 0.001 && Math.abs(s.y - by.y) < 0.001)
+    return writeKeys(layer.map((l) => withoutAnimated(isShift ? shiftSign(l, head, by) : l, isReplaced)), keys, head)
+  }).sort((a, b) => a.start - b.start)
 }
 
 /** -1 between points. */

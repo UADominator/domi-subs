@@ -82,6 +82,32 @@ export const opacityOf = (color: string): number => 1 - (colorNumber(color) >>> 
 export const withHex = (color: string, value: string): string =>
   `&H${hex(colorNumber(color) >>> 24, 2)}${hex(swap(parseInt(value.slice(1), 16)), 6)}`
 
+const COLOR_FIELD = /colou?r$/
+const TEXT_FIELDS = ['name', 'fontname']
+
+/** Changes the style, or adds it as a copy of "basedOn". A "#rrggbb" colour keeps the transparency. */
+export function changeStyle(head: string, name: string, fields: Style, basedOn?: string): string {
+  const styles = getStyles(head)
+  const isNew = !styles.some((s) => s.name === name)
+  if (!styles.length) throw new Error('The file has no styles')
+  if (!name.trim() || name !== name.trim() || /[,\\{}\r\n]/.test(name)) throw new Error(`"${name}" cannot be a style name`)
+  if (!isNew && basedOn !== undefined) throw new Error(`The style "${name}" already exists`)
+  const base = styles.find((s) => s.name === (isNew ? basedOn ?? styles[0].name : name))
+  if (!base) throw new Error(`No style "${basedOn}"`)
+  const patch: Style = {}
+  for (const [key, value] of Object.entries(fields)) {
+    const field = key.toLowerCase()
+    if (field === 'name' || base[field] === undefined) throw new Error(`No field "${key}". Fields: ${Object.keys(base).join(', ')}`)
+    const isColor = COLOR_FIELD.test(field)
+    const isValid = isColor ? /^(#[\da-f]{6}|&H[\da-f]{1,8}&?)$/i.test(value)
+      : field === 'alignment' ? /^[1-9]$/.test(value)
+      : TEXT_FIELDS.includes(field) ? !!value.trim() && !/[,\r\n]/.test(value) : /^-?\d+(\.\d+)?$/.test(value)
+    if (!isValid) throw new Error(`Wrong value of ${key}: "${value}"`)
+    patch[field] = isColor && value.startsWith('#') ? withHex(base[field], value) : value
+  }
+  return isNew ? addStyle(head, { ...base, ...patch, name }) : setStyle(head, name, patch)
+}
+
 /** Verbatim. */
 export function styleRows(head: string, names: Set<string>): string[] {
   const fields = fieldsOf(head)

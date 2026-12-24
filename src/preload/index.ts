@@ -46,6 +46,7 @@ const api: Api = {
   makeProxy: call('makeProxy'),
   peaks: call('peaks'),
   catchText: call('catchText'),
+  frame: call('frame'),
 
   saveAss: call('saveAss'),
   backup: call('backup'),
@@ -80,11 +81,7 @@ const api: Api = {
   chatStop: call('chatStop'),
   onChat: (cb) => on('chat', cb),
   onTool: (cb) => on('tool', (id: number, name: string, args: unknown) => {
-    try {
-      ipcRenderer.send('toolResult', id, null, cb(name, args))
-    } catch (e) {
-      ipcRenderer.send('toolResult', id, messageOf(e), '')
-    }
+    cb(name, args).then((result) => ipcRenderer.send('toolResult', id, null, result), (e) => ipcRenderer.send('toolResult', id, messageOf(e), null))
   })
 }
 

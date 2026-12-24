@@ -48,7 +48,8 @@ function restoreSelection(old: Doc): void {
   if (active === null && old.lines.length) return
   const left = doc.lines.filter((l) => selected.has(l.id))
   if (left.some((l) => l.id === active)) { editor.set({ selected: new Set(left.map((l) => l.id)) }); return }
-  const at = Math.max(0, old.lines.findIndex((l) => l.id === active))
+  const ids = new Set(doc.lines.map((l) => l.id))
+  const at = old.lines.slice(0, Math.max(0, old.lines.findIndex((l) => l.id === active))).filter((l) => ids.has(l.id)).length
   const line = doc.lines[Math.min(at, doc.lines.length - 1)]
   select(line ? groupOf(line.id)!.lines : [])
 }
@@ -66,6 +67,13 @@ export function redo(): void {
   if (!future.length) return
   lastKey = ''
   editor.set({ doc: future.at(-1)!, future: future.slice(0, -1), past: [...past, doc] })
+  restoreSelection(doc)
+}
+
+/** The selection stays, except for lines that are gone. */
+export function editInBackground(change: (doc: Doc) => Doc): void {
+  const { doc } = editor.get()
+  edit(change)
   restoreSelection(doc)
 }
 
@@ -223,13 +231,32 @@ export function deleteSelected(): void {
   select(next.slice(Math.min(at, next.length - 1)).slice(0, 1))
 }
 
-export function replaceSign(lines: Line[], next: Line[]): void {
+export function withSign(doc: Doc, lines: Line[], next: Line[]): Doc {
   const ids = new Set(lines.map((l) => l.id))
-  edit((doc) => ({ ...doc, lines: doc.lines.flatMap((l) => (l.id === lines[0].id ? next : ids.has(l.id) ? [] : [l])) }))
+  return { ...doc, lines: doc.lines.flatMap((l) => (l.id === lines[0].id ? next : ids.has(l.id) ? [] : [l])) }
+}
+
+export function replaceSign(lines: Line[], next: Line[]): void {
+  edit((doc) => withSign(doc, lines, next))
   select(next)
 }
 
 export const mergeSign = (lines: Line[]): void => replaceSign(lines, mergeFrames(lines, settings().signs, player.fps))
+
+/** A selected part of the sign stays selected in its new lines, else the next text edit would miss some of them. */
+export function replaceSignInBackground(lines: Line[], next: Line[], parts: { old: Line[]; next: Line[] }[]): void {
+  const { active, selected } = editor.get()
+  editInBackground((doc) => withSign(doc, lines, next))
+  const chosen = parts.filter((p) => p.old.some((l) => selected.has(l.id))).flatMap((p) => {
+    const left = p.next.filter((l) => selected.has(l.id))
+    return left.length && !p.old.every((l) => selected.has(l.id)) ? left : p.next
+  })
+  if (!chosen.length) return
+  const old = new Set(lines.map((l) => l.id))
+  const isActiveHere = active !== null && old.has(active)
+  setSelection(new Set([...[...selected].filter((id) => !old.has(id)), ...chosen.map((l) => l.id)]),
+    isActiveHere ? (chosen.find((l) => l.id === active) ?? chosen[0]).id : active)
+}
 
 export function fragmentOf(name: string, segmentName: string | null): Fragment {
   const { doc } = editor.get()
@@ -239,10 +266,14 @@ export function fragmentOf(name: string, segmentName: string | null): Fragment {
 }
 
 /** A song replaces the marked song of this episode. Anything else is added at the current time and deletes no line. */
+export function placeFragment(f: Fragment, at?: number): { doc: Doc; added: Line[]; isFitting: boolean } {
+  const { doc } = editor.get()
+  const marked = f.segment ? doc.segments.find((s) => s.name === f.segment)?.start : undefined
+  return { ...insertFragment(doc, f, at ?? marked ?? Math.round(player.time()), at === undefined && marked !== undefined), isFitting: fitsFrame(doc, f) }
+}
+
 export function pasteFragment(f: Fragment, at?: number): void {
-  const marked = f.segment ? editor.get().doc.segments.find((s) => s.name === f.segment)?.start : undefined
-  const isFitting = fitsFrame(editor.get().doc, f)
-  const { doc, added } = insertFragment(editor.get().doc, f, at ?? marked ?? Math.round(player.time()), at === undefined && marked !== undefined)
+  const { doc, added, isFitting } = placeFragment(f, at)
   edit(() => doc)
   select(added)
   const note = `Вставлено рядків: ${added.length}`

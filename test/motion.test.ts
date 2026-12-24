@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { asOriginal, type Line, parseAss } from '../src/shared/document'
-import { changeKeys, isAnimated, keyAt, layersOf, readKeys, readLayers, retimeKey, withKey } from '../src/shared/motion'
+import { changeKeys, isAnimated, keyAt, layersOf, readKeys, readLayers, retimeKey, setPoints, withKey } from '../src/shared/motion'
 import { groupLines } from '../src/shared/signs'
 import { ass, settings } from './helpers'
 
@@ -97,4 +97,46 @@ test('points of different layers that are almost at one time are one point', () 
   const next = changeKeys(layersOf(lines)!, head, (keys) => withKey(keys, 1200, (k) => ({ ...k, y: k.y + 100 })))
   expect(readLayers(layersOf(next)!, head).map((keys) => keys.map((k) => [k.time, k.y]))).toEqual(
     [0, 1].map(() => [[1000, 0], [1200, 100], [1800, 0], [3000, 0]]))
+})
+
+test('given points replace the old ones, and the look holds before and after them', () => {
+  const lines = read('\\b1\\pos(0,0)', '\\pos(10,5)')
+  const next = setPoints(layersOf(lines)!, head, [{ time: 1500, x: 100 }, { time: 2500, x: 200, angle: 90 }])
+  expect(readLayers(layersOf(next)!, head).map((keys) => keys.map((k) => [k.time, k.x, k.y, k.angle]))).toEqual([
+    [[1000, 100, 0, 0], [1500, 100, 0, 0], [2500, 200, 0, 90], [3000, 200, 0, 90]],
+    [[1000, 110, 5, 0], [1500, 110, 5, 0], [2500, 210, 5, 90], [3000, 210, 5, 90]]])
+  expect(texts(setPoints(layersOf(read('\\move(0,0,9,9)'))!, head, [{ time: 1000, x: 5, y: 6 }]))).toEqual(['1000-3000 {\\pos(5,6)}Sign'])
+})
+
+test('a point almost at the edge of a sign is its edge', () => {
+  const next = setPoints(layersOf(read('\\pos(0,0)'))!, head, [{ time: 950, x: 0 }, { time: 2920, x: 90 }])
+  expect(texts(next)).toEqual(['1000-3000 {\\move(0,0,90,0)}Sign'])
+})
+
+test('points that do not fit are refused', () => {
+  const layers = layersOf(read('\\pos(0,0)'))!
+  expect(() => setPoints(layers, head, [{ time: 5000 }])).toThrow('outside')
+  expect(() => setPoints(layers, head, [{ time: 2000 }, { time: 2050 }])).toThrow('apart')
+})
+
+const animate = (tags: string, points: Parameters<typeof setPoints>[2]): string[] => texts(setPoints(layersOf(read(tags))!, head, points))
+
+test('one point makes a sign stand still, also in its scale and rotation', () => {
+  const point = [{ time: 1000, x: 5, y: 6 }]
+  expect(animate('\\pos(0,0)\\t(\\fscx200\\frz40)', point)).toEqual(['1000-3000 {\\pos(5,6)}Sign'])
+  expect(animate('\\pos(0,0)\\t(0,500,\\fscx200\\1c&HFF&)', [{ time: 2000, x: 5, y: 6 }])).toEqual(['1000-3000 {\\pos(5,6)\\fscx200\\t(0,500,\\1c&HFF&)}Sign'])
+})
+
+test('one point in the middle does not split a sign or its fade', () => {
+  expect(animate('\\pos(0,0)\\fad(600,0)', [{ time: 1500, x: 5, y: 6 }])).toEqual(['1000-3000 {\\pos(5,6)\\fad(600,0)}Sign'])
+})
+
+test('given values replace the partial animations of the same kind', () => {
+  expect(animate('\\pos(0,0)\\t(0,1000,\\fscx200)', [{ time: 1000, scaleX: 100 }, { time: 2000, scaleX: 50 }, { time: 3000, scaleX: 100 }])).toEqual([
+    '1000-2000 {\\pos(0,0)\\t(\\fscx50)}Sign', '2000-3000 {\\pos(0,0)\\fscx50\\t(\\fscx100)}Sign'])
+  expect(animate('\\pos(0,0)\\t(0,1000,\\fscx200)', [{ time: 1000, x: 0 }, { time: 3000, x: 9 }])).toEqual(['1000-3000 {\\move(0,0,9,0)\\t(0,1000,\\fscx200)}Sign'])
+})
+
+test('a sign that moves whole takes its clip and rotation centre along', () => {
+  expect(animate('\\pos(10,10)\\clip(0,0,50,50)\\org(1,2)', [{ time: 1000, x: 900, y: 900 }])).toEqual(['1000-3000 {\\clip(890,890,940,940)\\org(891,892)\\pos(900,900)}Sign'])
 })

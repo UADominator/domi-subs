@@ -1,5 +1,6 @@
 import { formatTime } from '../../../shared/time'
 import { editor } from './editor'
+import { loadLocalFonts } from './fonts'
 import { player } from './player'
 import { createStore } from './store'
 
@@ -12,7 +13,11 @@ export const draft = createStore({ text: '' })
 
 const TOOL_LABELS: Record<string, string> = {
   get_state: 'Переглядає серію', get_lines: 'Читає рядки', search_lines: 'Шукає', set_translations: 'Перекладає',
-  set_timing: 'Змінює час', get_glossary: 'Читає глосарій', set_terms: 'Доповнює глосарій', get_issues: 'Перевіряє'
+  set_timing: 'Змінює час', get_glossary: 'Читає глосарій', set_terms: 'Доповнює глосарій', get_issues: 'Перевіряє',
+  get_frame: 'Дивиться кадр', get_details: 'Читає теги', shift_rows: 'Змінює час', add_lines: 'Додає рядки', delete_lines: 'Видаляє рядки',
+  edit_lines: 'Оформлює рядки', get_styles: 'Читає стилі', set_styles: 'Змінює стилі', get_fonts: 'Шукає шрифти', set_animation: 'Робить анімацію',
+  merge_frames: 'Об’єднує кадри', mark_segment: 'Позначає частину серії', unmark_segment: 'Прибирає позначку', list_fragments: 'Переглядає фрагменти',
+  save_fragment: 'Зберігає фрагмент', insert_fragment: 'Вставляє фрагмент', delete_fragment: 'Видаляє фрагмент'
 }
 
 function add(from: Message['from'], text: string): void {
@@ -49,6 +54,8 @@ export function sendMessage(text: string): void {
   if (chat.get().busy || !text.trim()) return
   add('user', text.trim())
   chat.set({ busy: true })
+  // The browser lists fonts only right after a click or a key, and Claude can ask later.
+  loadLocalFonts().catch(() => {})
   window.api.chatSend(`${text.trim()}\n\n${editorContext()}`, chat.get().session).catch((e: Error) => {
     add('error', e.message)
     chat.set({ busy: false })

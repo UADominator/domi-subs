@@ -1,10 +1,14 @@
+import type { ToolResult } from '../../../shared/api'
 import { type Line, plainOriginal, plainText, withPlainText } from '../../../shared/document'
 import type { Term } from '../../../shared/glossary'
-import type { Group } from '../../../shared/signs'
-import { isDrawing, keepsInnerTags } from '../../../shared/tags'
+import { playRes } from '../../../shared/styles'
+import { keepsInnerTags } from '../../../shared/tags'
 import { formatTime } from '../../../shared/time'
 import { textAt } from '../../../shared/tracks'
-import { editLines, editor, groups } from './editor'
+import { EDIT_TOOLS } from './agentEdit'
+import { isArt, oneRow, type Row, rows } from './agentRows'
+import { editLines, editor } from './editor'
+import { player } from './player'
 import { project, setTerms } from './project'
 import { issuesOf } from './rows'
 
@@ -13,16 +17,7 @@ import { issuesOf } from './rows'
 const MAX_ROWS = 150
 const NO_ROWS = 'No rows'
 
-interface Row { group: Group; line: Line; number: number }
-
-function rows(): Row[] {
-  const number = new Map(editor.get().doc.lines.map((l, i) => [l.id, i + 1]))
-  return groups().filter((g) => !g.lines[0].comment)
-    .map((group) => ({ group, line: group.lines[0], number: number.get(group.lines[0].id)! }))
-}
-const isArt = (l: Line): boolean => isDrawing(l.orig ?? l.text)
 const isUntranslated = ({ group }: Row): boolean => group.lines.some((l) => !l.text && !isArt(l))
-const oneRow = (text: string): string => text.replace(/\n/g, '\\N')
 
 function describe(list: Row[]): string {
   const { tracks, shown } = project.get()
@@ -73,17 +68,6 @@ function setTranslations(items: { id: number; text: string; status: 'ai' | 'doub
   return [`Written rows: ${items.length - errors.length}. Copied to identical rows: ${copies}.`, ...errors].join('\n')
 }
 
-function setTiming(items: { id: number; start: number; end: number }[]): string {
-  const { lines } = editor.get().doc
-  const times = new Map(items.map((i) => [i.id, i]))
-  for (const { id, start, end } of items) {
-    if (!lines.some((l) => l.id === id)) throw new Error(`id ${id}: no such line`)
-    if (start < 0 || end <= start) throw new Error(`id ${id}: end must be after start`)
-  }
-  editLines(lines.filter((l) => times.has(l.id)), (l) => ({ ...l, start: times.get(l.id)!.start, end: times.get(l.id)!.end }))
-  return 'Done'
-}
-
 function addTerms(items: (Omit<Term, 'note'> & { note?: string })[]): string {
   if (!project.get().video) throw new Error('No video is open, so there is no glossary')
   const terms = [...project.get().terms]
@@ -100,9 +84,11 @@ function addTerms(items: (Omit<Term, 'note'> & { note?: string })[]): string {
 function getState(): string {
   const { doc, selected } = editor.get()
   const all = rows()
+  const { width, height } = playRes(doc.head)
   return [
     `File: ${project.get().video?.path ?? project.get().path ?? 'none'}`,
     `Rows: numbers 1-${doc.lines.length}, untranslated: ${all.filter(isUntranslated).length}`,
+    `Script frame: ${width}x${height}, ${Math.round(player.fps * 1000) / 1000} frames per second`,
     `Segments: ${doc.segments.map((s) => `${s.name} ${formatTime(s.start)}-${formatTime(s.end)}`).join('; ') || 'none'}`,
     `Selected rows: ${all.filter((r) => r.group.lines.some((l) => selected.has(l.id))).map((r) => r.number).join(', ') || 'none'}`
   ].join('\n')
@@ -115,13 +101,13 @@ function getLines({ from, to, only }: { from: number; to: number; only: 'all' | 
   return describe(found.slice(0, MAX_ROWS)) + (next ? `\nMore rows follow from No ${next.number}` : '')
 }
 
-const TOOLS: Record<string, (args: any) => string> = {
+const TOOLS: Record<string, (args: any) => string | Promise<string | ToolResult>> = {
+  ...EDIT_TOOLS,
   get_state: getState,
   get_lines: getLines,
   search_lines: ({ query }: { query: string }) => describe(rows()
     .filter((r) => `${r.line.orig ?? ''}\n${r.line.text}`.toLowerCase().includes(query.toLowerCase())).slice(0, MAX_ROWS)),
   set_translations: ({ items }) => setTranslations(items),
-  set_timing: ({ items }) => setTiming(items),
   get_glossary: () => project.get().terms
     .map((t) => `${t.en} = ${t.uk} (stem: ${t.stem})${t.note ? ` // ${t.note}` : ''}`).join('\n') || 'The glossary is empty',
   set_terms: ({ items }) => addTerms(items),
@@ -131,8 +117,9 @@ const TOOLS: Record<string, (args: any) => string> = {
   }).join('\n') || 'No problems found'
 }
 
-export function callTool(name: string, args: unknown): string {
+export async function callTool(name: string, args: unknown): Promise<ToolResult> {
   const tool = TOOLS[name]
   if (!tool) throw new Error(`Unknown tool ${name}`)
-  return tool(args)
+  const result = await tool(args)
+  return typeof result === 'string' ? { text: result } : result
 }

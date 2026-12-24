@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import JASSUB from 'jassub'
 import fallbackFont from 'jassub/dist/default.woff2?url'
 import { Captions, Eye, FolderOpen, Maximize, Minimize, Pause, Play, Repeat, SkipBack, SkipForward, StepBack, StepForward, TextSelect, Volume2, VolumeX } from 'lucide-react'
-import { type Doc, parseAss, serializeAss } from '../../../shared/document'
+import { type Doc, parseAss, subtitlesFor } from '../../../shared/document'
 import { formatTime } from '../../../shared/time'
 import { originalPictures } from '../../../shared/tracks'
 import { COMMANDS, hint } from '../state/commands'
@@ -23,9 +23,6 @@ const FONT_DELAY_MS = 600
 /** In full screen, the buttons and the pointer hide when the mouse rests. */
 const HIDE_DELAY_MS = 2500
 const MODES: Record<PlayMode, string> = { free: 'Продовжити', stop: 'Зупинити', loop: 'Повторювати' }
-
-const subtitles = (doc: Doc, original: boolean): string =>
-  serializeAss(original ? { ...doc, lines: doc.lines.map((l) => ({ ...l, text: l.orig ?? l.text })) } : doc, true)
 
 /** libass, the same renderer that the export uses. While it is busy, only the newest text waits. */
 class Screen {
@@ -67,7 +64,7 @@ class Screen {
 function useSubtitles(video: React.RefObject<HTMLVideoElement | null>, url: string | null, original: boolean, overlay: Doc | null, hidden: boolean): void {
   const { doc: translation } = editor.use()
   const doc = overlay ?? translation
-  const textOf = (d: Doc): string => subtitles(hidden ? { ...d, lines: [] } : d, original)
+  const textOf = (d: Doc): string => subtitlesFor(hidden ? { ...d, lines: [] } : d, original)
   const { doc: draft } = preview.use()
   const screen = useRef<Screen | null>(null)
 

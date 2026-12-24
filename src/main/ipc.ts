@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { dialog, ipcMain } from 'electron'
-import type { ClipOptions, ExportOptions, FileKind, OpenedVideo } from '../shared/api'
+import type { ClipOptions, ExportOptions, FileKind, OpenedVideo, ToolResult } from '../shared/api'
 import type { Fragment } from '../shared/fragment'
 import { formatTime } from '../shared/time'
 import { parseCsv, type Term, toCsv } from '../shared/glossary'
@@ -10,6 +10,7 @@ import * as claude from './claude'
 import { cancelExport, exportClip, exportVideo } from './export'
 import type { Settings } from '../shared/settings'
 import { type OnProgress, probe } from './ffmpeg'
+import { readFrame } from './frame'
 import { finishedAt, readFolder, setFolder, VIDEO, videoFor, workPath } from './folders'
 import * as media from './media'
 import { readBurned } from './ocr'
@@ -80,10 +81,10 @@ export function openInPage(file: string): void {
   else waitingFile = file
 }
 
-const pendingTools = new Map<number, { resolve: (s: string) => void; reject: (e: Error) => void }>()
+const pendingTools = new Map<number, { resolve: (r: ToolResult) => void; reject: (e: Error) => void }>()
 let lastTool = 0
 /** The document lives in the page, so the page runs the tools. */
-const callTool = (name: string, args: unknown): Promise<string> => new Promise((resolve, reject) => {
+const callTool = (name: string, args: unknown): Promise<ToolResult> => new Promise((resolve, reject) => {
   pendingTools.set(++lastTool, { resolve, reject })
   sendToPage('tool', lastTool, name, args)
 })
@@ -126,6 +127,7 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
     const language = source.languages.map((l) => ocr.languages[l]).find(Boolean)
     return { start: found.start, end: found.end, text: language ? await readBurned(found, language) : '' }
   },
+  frame: readFrame,
 
   saveAss: storage.writeSafe,
   backup: storage.backup,
@@ -140,7 +142,7 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
   saveProject: storage.saveProject,
 
   library: storage.library,
-  saveFragment: (f: Fragment) => storage.saveFragment(f),
+  saveFragment: (f: Fragment, keepsOld?: boolean) => storage.saveFragment(f, keepsOld),
   deleteFragment: storage.deleteFragment,
   openLibrary: storage.openLibrary,
 
@@ -162,7 +164,7 @@ export function registerIpc(): void {
   for (const [name, handler] of Object.entries(handlers)) ipcMain.handle(name, (_e, ...args) => handler(...args))
   ipcMain.on('settings', (e) => { e.returnValue = settings() })
   ipcMain.on('isBadWord', (e, word: string) => { e.returnValue = spell.isBadWord(word) })
-  ipcMain.on('toolResult', (_e, id: number, error: string | null, result: string) => {
+  ipcMain.on('toolResult', (_e, id: number, error: string | null, result: ToolResult) => {
     const call = pendingTools.get(id)
     pendingTools.delete(id)
     if (error === null) call?.resolve(result)

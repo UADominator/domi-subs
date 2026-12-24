@@ -31,6 +31,15 @@ export type ChatEvent =
   | { type: 'error'; message: string }
   | { type: 'done' }
 
+/** "image" is a JPEG in base64. */
+export interface ToolResult { text: string; image?: string }
+
+/** "picture" is a subtitle image, placed in pixels of the result. */
+export interface FrameOptions {
+  video: string; time: number; width: number; height: number; ass: string | null
+  picture: { url: string; x: number; y: number; width: number; height: number } | null
+}
+
 export interface Progress { label: string; percent: number | null; cancellable: boolean }
 export interface LibraryItem { file: string; fragment: Fragment }
 export interface Episode { path: string; /** The translation file. */ work: string; translated: boolean }
@@ -70,6 +79,8 @@ export interface Api {
   peaks(path: string): Promise<Uint8Array>
   /** A subtitle that is part of the picture. x and y go from 0 to 1. null = no text there. */
   catchText(path: string, time: number, x: number, y: number): Promise<{ start: number; end: number; text: string } | null>
+  /** A JPEG in base64. */
+  frame(o: FrameOptions): Promise<string>
 
   saveAss(path: string, text: string): Promise<void>
   backup(path: string): Promise<void>
@@ -82,7 +93,8 @@ export interface Api {
   onClose(save: () => Promise<void>): () => void
 
   library(): Promise<LibraryItem[]>
-  saveFragment(f: Fragment): Promise<void>
+  /** keepsOld = an overwritten file goes to the recycle bin. */
+  saveFragment(f: Fragment, keepsOld?: boolean): Promise<void>
   deleteFragment(file: string): Promise<void>
   openLibrary(): Promise<void>
 
@@ -102,5 +114,5 @@ export interface Api {
   chatSend(text: string, session: string | null): Promise<void>
   chatStop(): Promise<void>
   onChat(cb: (e: ChatEvent) => void): () => void
-  onTool(cb: (name: string, args: any) => string): () => void
+  onTool(cb: (name: string, args: any) => Promise<ToolResult>): () => void
 }

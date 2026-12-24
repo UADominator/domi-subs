@@ -23,6 +23,8 @@ export function serve(path: string): string {
   return `${ORIGIN}${FILE_ROUTE}${id}`
 }
 
+export const servedFile = (url: string): string | null => served.get(url.slice(ORIGIN.length + FILE_ROUTE.length)) ?? null
+
 function findFile(pathname: string): string | null {
   if (pathname.startsWith(FILE_ROUTE)) return served.get(pathname.slice(FILE_ROUTE.length)) ?? null
   const root = join(__dirname, '../renderer')

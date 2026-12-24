@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { parseAss } from '../src/shared/document'
 import { readFontNames } from '../src/shared/fontNames'
-import { addStyle, applySaved, freeName, getStyles, opacityOf, renameStyle, toHex, withHex } from '../src/shared/styles'
+import { addStyle, applySaved, changeStyle, freeName, getStyles, opacityOf, renameStyle, toHex, withHex } from '../src/shared/styles'
 import { ass } from './helpers'
 
 const doc = parseAss(ass(
@@ -62,4 +62,14 @@ test('the names of an embedded font are read', () => {
     .toEqual({ names: ['Шрифт', 'Шрифт Bold'], bold: true, italic: true })
   expect(readFontNames(font([[1, 'Font']]).slice(0, 40))).toBeNull()
   expect(readFontNames(new TextEncoder().encode('not a font').buffer)).toBeNull()
+})
+
+test('a style is created as a copy and changed by its fields, and wrong values are refused', () => {
+  const head = changeStyle(doc.head, 'Sign', { Fontname: 'Comic', fontsize: '44' }, 'OP')
+  expect(getStyles(changeStyle(head, 'Sign', { alignment: '8' })).at(-1)).toEqual({ name: 'Sign', fontname: 'Comic', fontsize: '44', alignment: '8' })
+  expect(() => changeStyle(head, 'Sign', { fontsize: 'big' })).toThrow('Wrong value')
+  expect(() => changeStyle(head, 'Sign', { alignment: '10' })).toThrow('Wrong value')
+  expect(() => changeStyle(head, 'Sign', { colour: '1' })).toThrow('No field')
+  expect(() => changeStyle(head, 'New', {}, 'Missing')).toThrow('No style')
+  expect(() => changeStyle(head, 'a,b', {})).toThrow('style name')
 })

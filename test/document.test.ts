@@ -143,3 +143,48 @@ test('names of fragments that give one file', () => {
   expect(fragmentFile('OP: 1?')).toBe('OP  1.subfrag')
   expect(fragmentFile('Opening. ')).toBe('Opening.subfrag')
 })
+
+test('a song replaces the lines of its mark, however long the fragment is', () => {
+  const from = parseAss(SOURCE)
+  const song = makeFragment(from, [from.lines[2]], 'OP', { name: 'Opening', start: 60000, end: 150000 })
+  const target = parseAss(ass(
+    'Dialogue: 0,0:00:31.00,0:00:32.00,Default,,0,0,0,,old',
+    'Dialogue: 0,0:01:56.00,0:01:57.00,Default,,0,0,0,,speech',
+    'Dialogue: 0,0:02:05.00,0:02:06.00,Default,,0,0,0,,late'))
+  const insert = (end: number): string[] => insertFragment({ ...target, segments: [{ name: 'Opening', start: 30000, end }] }, song, 30000).doc.lines.map((l) => visible(l.text))
+  expect(insert(115000)).toEqual(['la la', 'speech', 'late'])
+  expect(insert(130000)).toEqual(['la la'])
+})
+
+test('the mark of a longer song does not cover the lines that stay after it', () => {
+  const from = parseAss(SOURCE)
+  const song = makeFragment(from, [from.lines[2]], 'OP', { name: 'Opening', start: 60000, end: 150000 })
+  const target = parseAss(ass('Dialogue: 0,0:01:56.00,0:01:57.00,Default,,0,0,0,,speech'))
+  const once = insertFragment({ ...target, segments: [{ name: 'Opening', start: 30000, end: 115000 }] }, song, 30000).doc
+  expect(once.segments).toEqual([{ name: 'Opening', start: 30000, end: 116000 }])
+  expect(insertFragment(once, song, 30000).doc.lines.map((l) => visible(l.text))).toEqual(['la la', 'speech'])
+})
+
+test('a song does not go around a line that stays between its lines', () => {
+  const from = parseAss(ass(
+    'Dialogue: 0,0:01:00.10,0:01:02.00,OP,,0,0,0,,first',
+    'Dialogue: 0,0:02:28.00,0:02:29.00,OP,,0,0,0,,last'))
+  const song = makeFragment(from, from.lines, 'OP', { name: 'Opening', start: 60000, end: 150000 })
+  const target = parseAss(ass('Dialogue: 0,0:01:56.00,0:01:57.00,Default,,0,0,0,,speech'))
+  const marked = (end: number) => ({ ...target, segments: [{ name: 'Opening', start: 30000, end }] })
+  expect(() => insertFragment(marked(115000), song, 30000)).toThrow('0:01:56.00')
+  expect(insertFragment(marked(120000), song, 30000).doc.lines.map((l) => visible(l.text))).toEqual(['first', 'last'])
+})
+
+test('a song that is only added does not move the mark', () => {
+  const from = parseAss(SOURCE)
+  const opening = { name: 'Opening', start: 60000, end: 150000 }
+  const song = makeFragment(from, [from.lines[2]], 'OP', opening)
+  expect(insertFragment({ ...from, segments: [opening] }, song, 1200000, false).doc.segments).toEqual([opening])
+})
+
+test('unusual line separators in a row do not drop it', () => {
+  const doc = parseAss(SOURCE)
+  doc.lines[0] = { ...doc.lines[0], text: 'a\u2028b' }
+  expect(parseAss(serializeAss(doc)).lines[0].text).toBe('a\u2028b')
+})
