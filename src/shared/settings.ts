@@ -1,0 +1,56 @@
+import { z } from 'zod'
+
+const hotkey = z.array(z.string())
+export const COMMANDS = [
+  'save', 'undo', 'redo', 'play', 'replay', 'startHere', 'endHere', 'approve', 'doubt', 'previous', 'next', 'previousHere', 'nextHere',
+  'back', 'forward', 'frameBack', 'frameForward', 'replace', 'delete'
+] as const
+export type Command = (typeof COMMANDS)[number]
+export const ENCODERS = ['h264_nvenc', 'libx264', 'hevc_nvenc'] as const
+export type Encoder = (typeof ENCODERS)[number]
+
+const pattern = z.string().refine((s) => { try { return !!new RegExp(s) } catch { return false } }, 'неправильний регулярний вираз')
+
+/** The defaults are in config/settings.json, the changes of the user in their own file. */
+export const settingsSchema = z.object({
+  files: z.object({
+    workSuffix: z.string().regex(/^\..+\.ass$/), glossary: z.string().min(1), libraryDir: z.string(),
+    autosaveDelayMs: z.number().min(0), backupsPerEpisode: z.number().int().min(1), cacheDays: z.number().min(1)
+  }),
+  playback: z.object({ seekStepSeconds: z.number().positive(), marginPercent: z.number().min(0).max(45) }),
+  checks: z.object({ maxCharsPerSecond: z.number().positive() }),
+  source: z.object({ languages: z.array(z.string()), skipTitles: pattern }),
+  /** Track language -> Tesseract language. Image tracks in other languages are not read. */
+  ocr: z.object({ languages: z.record(z.string(), z.string()) }),
+  segments: z.object({ names: z.record(z.string(), pattern), songSeconds: z.number(), songToleranceSeconds: z.number() }),
+  signs: z.object({
+    gapMs: z.number(), snapDistance: z.number().min(0),
+    tolerance: z.object({ position: z.number(), size: z.number(), angle: z.number(), color: z.number(), other: z.number() })
+  }),
+  preview: z.object({ proxyHeight: z.number().int().positive() }),
+  export: z.object({
+    nameSuffix: z.string(), trackLanguage: z.string(), trackTitle: z.string(), audioBitrate: z.string(),
+    encoder: z.enum(ENCODERS), quality: z.number()
+  }),
+  claude: z.object({
+    model: z.string(), prompts: z.array(z.object({ label: z.string(), text: z.string() })), translateSelected: z.string()
+  }),
+  hotkeys: z.record(z.enum(COMMANDS), hotkey)
+})
+export type Settings = z.infer<typeof settingsSchema>
+
+type Json = Record<string, unknown>
+const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** Lists are replaced as a whole. */
+export function withChanges(base: unknown, changes: unknown): unknown {
+  if (!isObject(base) || !isObject(changes)) return changes === undefined ? base : changes
+  return Object.fromEntries([...new Set([...Object.keys(base), ...Object.keys(changes)])].map((k) => [k, withChanges(base[k], changes[k])]))
+}
+
+/** Only the differences: new defaults still reach the user. */
+export function changesFrom(base: unknown, value: unknown): unknown {
+  if (!isObject(base) || !isObject(value)) return JSON.stringify(base) === JSON.stringify(value) ? undefined : value
+  const entries = Object.keys(value).map((k) => [k, changesFrom(base[k], value[k])]).filter(([, v]) => v !== undefined)
+  return entries.length ? Object.fromEntries(entries) : undefined
+}

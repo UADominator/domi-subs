@@ -1,0 +1,56 @@
+import { join } from 'node:path'
+import { app, dialog, Menu, session } from 'electron'
+import * as claude from './claude'
+import { cancelExport, exportEnd } from './export'
+import { fileFrom, openInPage, registerIpc } from './ipc'
+import { handleScheme, registerScheme } from './protocol'
+import { loadSettings, settings } from './settings'
+import * as spell from './spell'
+import { cleanCache } from './storage'
+import { createWindow, sendToPage, window } from './window'
+
+const ALLOWED = ['local-fonts', 'clipboard-sanitized-write', 'clipboard-read']
+
+/** The settings files can be edited in another program: coming back to the window applies the changes. */
+function reloadSettings(): void {
+  try {
+    if (loadSettings()) sendToPage('settings', settings())
+  } catch (e) {
+    sendToPage('settingsError', (e as Error).message)
+  }
+}
+
+// Data stays beside the app. A test run passes its own folder.
+if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getAppPath(), 'data'))
+registerScheme()
+// Two windows with one episode would write over each other.
+const isFirst = app.requestSingleInstanceLock()
+if (!isFirst) app.quit()
+void app.whenReady().then(() => {
+  if (!isFirst) return
+  try {
+    loadSettings()
+  } catch (e) {
+    dialog.showErrorBox('Domi subs', (e as Error).message)
+    app.exit(1)
+    return
+  }
+  handleScheme()
+  Menu.setApplicationMenu(null)
+  session.defaultSession.setPermissionRequestHandler((_page, permission, reply) => reply(ALLOWED.includes(permission)))
+  registerIpc()
+  createWindow()
+  window().on('focus', reloadSettings)
+  window().on('closed', () => { claude.stop(); cancelExport() })
+  app.on('second-instance', (_e, argv, folder) => {
+    if (window().isDestroyed()) return
+    if (window().isMinimized()) window().restore()
+    window().focus()
+    const file = fileFrom(argv, folder)
+    if (file) openInPage(file)
+  })
+  spell.load().then(() => sendToPage('spellReady')).catch((e) => console.error('Spellchecker:', e))
+  cleanCache().catch((e) => console.error('Cache:', e))
+})
+// A cancelled export still has to delete its unfinished files.
+app.on('window-all-closed', () => { void exportEnd().then(() => app.quit()) })

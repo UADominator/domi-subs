@@ -1,0 +1,89 @@
+import type { Fragment } from './fragment'
+import type { Term } from './glossary'
+import type { Chapter } from './segments'
+import type { Encoder, Settings } from './settings'
+import type { TrackFile } from './tracks'
+
+export interface OpenedVideo {
+  path: string
+  duration: number
+  fps: number
+  chapters: Chapter[]
+  previewUrl: string
+  fontUrls: string[]
+  /** All text subtitles found in the video and next to it. */
+  tracks: TrackFile[]
+  /** The track to translate from. */
+  sourceTrack: string | null
+  glossaryPath: string
+  glossary: Term[]
+}
+
+export interface ExportOptions { video: string; ass: string; mode: 'burn' | 'mux'; encoder: Encoder; quality: number }
+
+export type ChatEvent =
+  | { type: 'session'; id: string }
+  | { type: 'text'; text: string }
+  | { type: 'tool'; name: string }
+  | { type: 'error'; message: string }
+  | { type: 'done' }
+
+export interface Progress { label: string; percent: number | null; cancellable: boolean }
+export interface LibraryItem { file: string; fragment: Fragment }
+export type FileKind = 'project' | 'video' | 'track'
+
+export interface Api {
+  settings(): Settings
+  onSettings(cb: (s: Settings) => void): () => void
+  onSettingsError(cb: (message: string) => void): () => void
+  saveSettings(s: Settings): Promise<void>
+  resetSettings(): Promise<void>
+  prompt(): Promise<string>
+  savePrompt(text: string): Promise<void>
+  pickFolder(): Promise<string | null>
+
+  startupFile(last: string | null): Promise<string | null>
+  /** A file from a second start of the app. */
+  onOpenFile(cb: (path: string) => void): () => void
+  pathOf(file: File): string
+  /** "near" is a file whose folder the dialog shows first. */
+  pick(kind: FileKind, near?: string | null): Promise<string | null>
+  openVideo(path: string): Promise<OpenedVideo>
+  videoFor(assPath: string): Promise<string | null>
+  /** null when the file does not exist. */
+  readAss(path: string): Promise<string | null>
+  openTrack(path: string): Promise<TrackFile>
+  makeProxy(path: string): Promise<string>
+  peaks(path: string): Promise<Uint8Array>
+  /** A subtitle that is part of the picture. x and y go from 0 to 1. null = no text there. */
+  catchText(path: string, time: number, x: number, y: number): Promise<{ start: number; end: number; text: string } | null>
+
+  saveAss(path: string, text: string): Promise<void>
+  backup(path: string): Promise<void>
+  openBackups(path: string): Promise<void>
+  exportAss(suggested: string, text: string): Promise<string | null>
+  saveGlossary(path: string, terms: Term[]): Promise<void>
+  loadProject(path: string): Promise<unknown>
+  saveProject(path: string, state: unknown): Promise<void>
+  /** The window waits for this before it closes. */
+  onClose(save: () => Promise<void>): () => void
+
+  library(): Promise<LibraryItem[]>
+  saveFragment(f: Fragment): Promise<void>
+  deleteFragment(file: string): Promise<void>
+  openLibrary(): Promise<void>
+
+  exportVideo(o: ExportOptions): Promise<string | null>
+  cancelExport(): Promise<void>
+  onProgress(cb: (p: Progress | null) => void): () => void
+
+  isBadWord(word: string): boolean
+  suggest(word: string): Promise<string[]>
+  addWord(word: string): Promise<void>
+  onSpellReady(cb: () => void): () => void
+
+  chatSend(text: string, session: string | null): Promise<void>
+  chatStop(): Promise<void>
+  onChat(cb: (e: ChatEvent) => void): () => void
+  onTool(cb: (name: string, args: any) => string): () => void
+}

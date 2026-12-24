@@ -1,0 +1,106 @@
+import type { Command } from '../../../shared/settings'
+import { activeLine, copySelected, deleteSelected, pasteText, redo, select, setEnd, setStart, setStatus, targetLines, undo } from './editor'
+import { attempt, notify } from './notice'
+import { player } from './player'
+import { layout } from './layout'
+import { save } from './project'
+import { hasModifier, keyLabel, keyName } from './keys'
+import { currentIndex, rows } from './rows'
+import { settings } from './settings'
+import { createStore } from './store'
+
+export const replaceBar = createStore({ open: false })
+
+export function step(by: number): void {
+  const list = rows()
+  const next = list[Math.min(list.length - 1, Math.max(0, currentIndex(list) + by))]
+  if (next) select(next.lines, true)
+}
+
+/** Closer than this after a start, "previous" goes to the line before and not to the same start. */
+const START_ZONE_MS = 400
+
+/** Counts from the playhead and not from the selected row. */
+function stepFromPlayhead(by: 1 | -1): void {
+  const now = player.time()
+  const list = rows().map((r) => ({ lines: r.lines, start: Math.min(...r.lines.map((l) => l.start)) })).sort((a, b) => a.start - b.start)
+  const next = by > 0 ? list.find((r) => r.start > now) : list.findLast((r) => r.start < now - START_ZONE_MS)
+  if (next) select(next.lines, true)
+}
+
+/** The next row is found first: an approved row can leave the filtered list. */
+function approve(): void {
+  const list = rows()
+  const next = list[currentIndex(list) + 1]
+  setStatus('ok')
+  if (next) select(next.lines, true)
+}
+
+export const COMMANDS: Record<Command, () => void> = {
+  save: attempt(save),
+  undo,
+  redo,
+  play: () => player.toggle(),
+  replay: () => {
+    const lines = targetLines()
+    if (!lines.length) return
+    // In the loop mode the end of the line must not stop the playback.
+    if (layout.get().playMode === 'loop') player.playFrom(Math.min(...lines.map((l) => l.start)))
+    else player.playRange(Math.min(...lines.map((l) => l.start)), Math.max(...lines.map((l) => l.end)))
+  },
+  startHere: () => setStart(Math.round(player.time())),
+  endHere: () => setEnd(Math.round(player.time())),
+  approve,
+  doubt: () => { if (activeLine()) setStatus('doubt') },
+  previous: () => step(-1),
+  next: () => step(1),
+  previousHere: () => stepFromPlayhead(-1),
+  nextHere: () => stepFromPlayhead(1),
+  back: () => player.skip(-settings().playback.seekStepSeconds * 1000),
+  forward: () => player.skip(settings().playback.seekStepSeconds * 1000),
+  frameBack: () => player.step(-1),
+  frameForward: () => player.step(1),
+  replace: () => replaceBar.set({ open: !replaceBar.get().open }),
+  delete: deleteSelected
+}
+
+/** "Готово (Ctrl+Enter)" for a tooltip. */
+export const hint = (label: string, command: Command): string => {
+  const key = settings().hotkeys[command][0]
+  return key ? `${label} (${keyLabel(key)})` : label
+}
+
+const isTextField = (t: EventTarget | null): boolean =>
+  t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && !['range', 'checkbox', 'radio'].includes(t.type))
+export const isTyping = (): boolean => isTextField(document.activeElement)
+
+/** A field of the document has data-document. In any other field, undo changes the typed text. */
+const hasOwnUndo = (t: EventTarget | null): boolean =>
+  isTextField(t) && !(t instanceof HTMLSelectElement) && !('document' in (t as HTMLElement).dataset)
+
+/** These have another meaning inside a text field. */
+const NOT_WHILE_TYPING = new Set<Command>(['frameBack', 'frameForward', 'delete'])
+
+/** For the menu. The keys use the copy and paste events of the browser instead. */
+export const copyLines = attempt(async () => { await navigator.clipboard.writeText(copySelected()); notify('Рядки скопійовано') })
+export const pasteLines = attempt(async () => pasteText(await navigator.clipboard.readText(), false))
+
+/** A clicked button or slider keeps the focus: the space bar would press it instead of playing the video. */
+export function releaseFocus(e: MouseEvent): void {
+  const { activeElement } = document
+  const isMouse = e.detail > 0
+  if (isMouse && activeElement instanceof HTMLElement && activeElement.matches('button, input[type=range], input[type=checkbox], input[type=radio]')) activeElement.blur()
+}
+
+export function handleKey(e: KeyboardEvent): void {
+  const name = keyName(e)
+  if (!name || document.querySelector('[role=dialog]')) return
+  const command = (Object.keys(COMMANDS) as Command[]).find((c) => settings().hotkeys[c].includes(name))
+  if (!command) return
+  if (isTextField(e.target) && (!hasModifier(e) || NOT_WHILE_TYPING.has(command))) return
+  if ((command === 'undo' || command === 'redo') && hasOwnUndo(e.target)) return
+  // These two keys press the focused button.
+  if (e.target instanceof HTMLButtonElement && ['Space', 'Enter'].includes(name)) return
+  e.preventDefault()
+  COMMANDS[command]()
+}

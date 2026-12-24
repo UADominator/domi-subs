@@ -1,0 +1,188 @@
+import { useEffect, useRef, useState } from 'react'
+import type { Line } from '../../../shared/document'
+import { changeKeys, isAnimated, type Key, layersOf, readLayers, withKey } from '../../../shared/motion'
+import { defaultPoint, pathOf, type Point, pointAt, shiftSign, type Snap, snapPoint } from '../../../shared/signs'
+import { getStyles, playRes } from '../../../shared/styles'
+import { isDrawing, visible } from '../../../shared/tags'
+import { editor, groupOf, groups, replaceSign, select } from '../state/editor'
+import { player } from '../state/player'
+import { preview } from '../state/preview'
+import { settings } from '../state/settings'
+import { useVideoTime } from '../state/videoTime'
+
+interface Handle {
+  id: string
+  lines: Line[]
+  /** The line of the group that is on screen. */
+  line: Line
+  at: Point
+  /** The number of an animation point. null = the sign where it is now. */
+  point: number | null
+  /** What a drag changes at this time. null = the whole sign moves. */
+  time: number | null
+}
+interface Drag { handle: Handle | null; from: Point; to: Point; snap: Snap | null }
+
+const RADIUS = 18
+const MIN_DRAG = 4
+
+const keysOf = (lines: Line[], head: string): Key[] | null => {
+  const layers = layersOf(lines)
+  const keys = layers && readLayers(layers, head)[0]
+  return keys && isAnimated(keys) ? keys : null
+}
+
+/** The points of the selected animation, and one point for every sign on screen. */
+function handlesOf(lines: Line[], time: number, isActive: boolean, head: string): Handle[] {
+  const line = lines.find((l) => l.start <= time && time < l.end)
+  if (!line || line.comment || isDrawing(line.orig ?? line.text)) return []
+  if (!/\\(pos|move)\(/.test(line.text || line.orig || '') && !isActive) return []
+  const base = { lines, line }
+  const keys = isActive ? keysOf(lines, head) : null
+  return [
+    ...(keys ?? []).map((k, i) => ({ ...base, id: `${lines[0].id}-${i}`, at: k, point: i, time: k.time })),
+    { ...base, id: String(lines[0].id), at: pointAt(pathOf(line, head), line, time), point: null, time: keys && time }
+  ]
+}
+
+/** Screen edges with margins, centres, the old place of the sign, and other signs. */
+function guidesFor(handle: Handle, handles: Handle[], head: string): { x: number[]; y: number[] } {
+  const { width, height } = playRes(head)
+  const style = getStyles(head).find((s) => s.name === handle.line.style) ?? {}
+  const [left, right, vertical] = ['marginl', 'marginr', 'marginv'].map((f) => Number(style[f]) || 0)
+  const others = handles.filter((h) => h.lines !== handle.lines).map((h) => h.at)
+  const points = [handle.at, defaultPoint(handle.line, head), ...others]
+  return {
+    x: [left, width / 2, width - right, ...points.map((p) => p.x)],
+    y: [vertical, height / 2, height - vertical, ...points.map((p) => p.y)]
+  }
+}
+
+function moved({ lines, time }: Handle, by: Point, head: string): Line[] {
+  const layers = time === null ? null : layersOf(lines)
+  if (!layers) return lines.map((l) => shiftSign(l, head, by))
+  return changeKeys(layers, head, (keys) => withKey(keys, time!, (k) => ({ ...k, x: k.x + by.x, y: k.y + by.y })))
+}
+
+/** Claude can change the lines during a drag. */
+function refreshed(handle: Handle, all: Line[]): Handle {
+  const byId = new Map(all.map((l) => [l.id, l]))
+  if (handle.lines.every((l) => byId.get(l.id) === l)) return handle
+  const lines = handle.lines.flatMap((l) => byId.get(l.id) ?? [])
+  return { ...handle, lines, line: byId.get(handle.line.id) ?? handle.line }
+}
+
+/** null = no video. */
+function useAspect(): number | null {
+  const [aspect, setAspect] = useState<number | null>(null)
+  useEffect(() => {
+    const el = player.el
+    const update = (): void => setAspect(el?.videoWidth ? el.videoWidth / el.videoHeight : null)
+    update()
+    el?.addEventListener('resize', update)
+    return () => el?.removeEventListener('resize', update)
+  }, [])
+  return aspect
+}
+
+/** At its end the line is already gone: the last point shows the frame before. */
+function goToPoint({ lines, time }: Handle): void {
+  const isLast = time! >= Math.max(...lines.map((l) => l.end))
+  if (isLast) player.seek(time! - 1500 / player.fps)
+  else player.seekInto(time!)
+}
+
+/** A drag moves a sign, or one point of its animation. The current place of an animated sign becomes a new point. */
+export function SignOverlay() {
+  const { doc, active, selected } = editor.use()
+  const time = useVideoTime()
+  const svg = useRef<SVGSVGElement>(null)
+  const [drag, setDrag] = useState<Drag | null>(null)
+  const { width, height } = playRes(doc.head)
+  // libass stretches the subtitle frame to the picture: x grows by this much on the screen.
+  const stretch = ((useAspect() ?? width / height) * height) / width
+  const activeLines = active === null ? undefined : groupOf(active)?.lines
+  const handles = groups().flatMap(({ lines }) => handlesOf(lines, time, lines === activeLines, doc.head))
+  useEffect(() => () => preview.set({ doc: null }), [])
+
+  const pointOf = (e: React.PointerEvent): Point => {
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current!.getScreenCTM()!.inverse())
+    return { x: p.x / stretch, y: p.y }
+  }
+  /** The sign point sticks to the guides, not the pointer. */
+  const update = (e: React.PointerEvent, { handle: grabbed, from }: Drag): Drag => {
+    const to = pointOf(e)
+    if (!grabbed) return { handle: grabbed, from, to, snap: null }
+    const handle = refreshed(grabbed, doc.lines)
+    const free = { x: handle.at.x + to.x - from.x, y: handle.at.y + to.y - from.y }
+    const snap = snapPoint(free, guidesFor(handle, handles, doc.head), e.altKey ? -1 : settings().signs.snapDistance)
+    return { handle, from, to: { x: from.x + snap.point.x - handle.at.x, y: from.y + snap.point.y - handle.at.y }, snap }
+  }
+  const shift = ({ from, to }: Drag): Point => ({ x: to.x - from.x, y: to.y - from.y })
+  const isRealDrag = (d: Drag): boolean => Math.hypot(shift(d).x, shift(d).y) >= MIN_DRAG
+
+  const start = (e: React.PointerEvent, handle: Handle | null): void => {
+    e.stopPropagation()
+    if (e.button !== 0) return
+    svg.current!.setPointerCapture(e.pointerId)
+    player.el?.pause()
+    if (handle && !handle.lines.every((l) => selected.has(l.id))) select(handle.lines)
+    const p = pointOf(e)
+    setDrag({ handle: handle && e.shiftKey ? { ...handle, time: null } : handle, from: p, to: p, snap: null })
+  }
+  const move = (e: React.PointerEvent): void => {
+    if (!drag) return
+    const next = update(e, drag)
+    setDrag(next)
+    if (!next.handle?.lines.length || !isRealDrag(next)) return
+    // Only the lines on screen: a long episode must not slow the drag down.
+    const { handle } = next
+    const isNow = (l: Line): boolean => l.start <= time && time < l.end
+    const others = doc.lines.filter((l) => isNow(l) && !handle.lines.includes(l))
+    preview.set({ doc: { ...doc, lines: [...others, ...moved(handle, shift(next), doc.head).filter(isNow)] } })
+  }
+  const finish = (e: React.PointerEvent): void => {
+    if (!drag) return
+    // The last move may not be rendered yet: the end comes from the event.
+    const last = update(e, drag)
+    const { handle, from, to } = last
+    setDrag(null)
+    preview.set({ doc: null })
+    if (handle) {
+      if (!handle.lines.length) return
+      if (isRealDrag(last)) replaceSign(handle.lines, moved(handle, shift(last), doc.head))
+      else if (handle.point !== null) goToPoint(handle)
+      return
+    }
+    if (!isRealDrag(last)) return
+    const isInside = (v: number, a: number, b: number): boolean => v >= Math.min(a, b) && v <= Math.max(a, b)
+    const found = handles.filter((h) => h.point === null && isInside(h.at.x, from.x, to.x) && isInside(h.at.y, from.y, to.y))
+    if (found.length) select(found.flatMap((h) => h.lines))
+  }
+  const cancel = (): void => { setDrag(null); preview.set({ doc: null }) }
+
+  /** During a drag: the whole path as it will be. */
+  const shown = !drag?.handle ? handles : handles.filter((h) => h.lines !== drag.handle!.lines)
+    .concat(handlesOf(moved(drag.handle, shift(drag), doc.head), time, true, doc.head))
+  const dragged = drag?.handle ? { x: drag.handle.at.x + shift(drag).x, y: drag.handle.at.y + shift(drag).y } : { x: 0, y: 0 }
+  const path = shown.filter((h) => h.point !== null).map((h) => `${h.at.x * stretch},${h.at.y}`).join(' ')
+  const { guideX = null, guideY = null } = drag?.snap ?? {}
+  return (
+    <svg ref={svg} className="signs" viewBox={`0 0 ${width * stretch} ${height}`}
+      onPointerDown={(e) => start(e, null)} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel}>
+      {guideX !== null && <line className="guide" x1={guideX * stretch} x2={guideX * stretch} y1={0} y2={height} />}
+      {guideY !== null && <line className="guide" x1={0} x2={width * stretch} y1={guideY} y2={guideY} />}
+      {drag && !drag.handle && <rect className="frame" x={Math.min(drag.from.x, drag.to.x) * stretch} y={Math.min(drag.from.y, drag.to.y)}
+        width={Math.abs(drag.to.x - drag.from.x) * stretch} height={Math.abs(drag.to.y - drag.from.y)} />}
+      {path && <polyline points={path} />}
+      {shown.map((h) => (
+        <g key={h.id}>
+          <circle className={`${h.point === null ? '' : 'key'} ${h.lines.some((l) => selected.has(l.id)) ? 'on' : ''}`} cx={h.at.x * stretch} cy={h.at.y} r={RADIUS}
+            data-tip={h.point === null ? visible(h.line.text || h.line.orig || '') : 'Точка анімації'} onPointerDown={(e) => start(e, h)} />
+          {h.point !== null && <text className="number" x={h.at.x * stretch} y={h.at.y}>{h.point + 1}</text>}
+        </g>
+      ))}
+      {drag?.handle && isRealDrag(drag) && <text x={dragged.x * stretch + RADIUS * 1.5} y={dragged.y + RADIUS * 2.5}>{Math.round(dragged.x)}, {Math.round(dragged.y)}</text>}
+    </svg>
+  )
+}
