@@ -51,8 +51,9 @@ function DraftInput<T>({ value, onChange, disabled, label, className, format, pa
   useEffect(() => setDraft(format(value)), [value])
   const commit = (): void => {
     const next = parse(draft)
-    if (next === null) setDraft(format(value))
-    else if (format(next) !== format(value)) onChange(next)
+    // The owner can refuse or limit the new value.
+    if (next === null || format(next) !== format(value)) setDraft(format(value))
+    if (next !== null && format(next) !== format(value)) onChange(next)
   }
   return <input className={className} data-tip={label} aria-label={label} disabled={disabled} value={draft}
     onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit() }} />

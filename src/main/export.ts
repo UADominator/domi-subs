@@ -2,7 +2,7 @@ import type { ChildProcess } from 'node:child_process'
 import { copyFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { app } from 'electron'
-import type { ExportOptions } from '../shared/api'
+import type { ClipOptions, ExportOptions } from '../shared/api'
 import type { Encoder } from '../shared/settings'
 import { ffmpeg, type OnProgress, type Probe, probe, videoStream } from './ffmpeg'
 import { fonts } from './media'
@@ -22,9 +22,23 @@ let end: Promise<void> = Promise.resolve()
 /** Waits until the current export has cleaned up. */
 export const exportEnd = (): Promise<void> => end
 
+const BURN = 'ass=subs.ass:fontsdir=fonts'
+const encodeArgs = (o: { encoder: Encoder; quality: number }): string[] =>
+  [...ENCODER_ARGS[o.encoder](String(o.quality)), '-c:a', 'aac', '-b:a', settings().export.audioBitrate, '-movflags', '+faststart']
+
 function burnArgs(o: ExportOptions, videoIndex: number): string[] {
-  return ['-i', o.video, '-map', `0:${videoIndex}`, '-map', '0:a:0?', '-vf', 'ass=subs.ass:fontsdir=fonts',
-    ...ENCODER_ARGS[o.encoder](String(o.quality)), '-c:a', 'aac', '-b:a', settings().export.audioBitrate, '-movflags', '+faststart']
+  return ['-i', o.video, '-map', `0:${videoIndex}`, '-map', '0:a:0?', '-vf', BURN, ...encodeArgs(o)]
+}
+
+function clipArgs(o: ClipOptions, videoIndex: number): string[] {
+  const from = o.start / 1000
+  // After a seek the times begin at zero, but the subtitles have the times of the episode.
+  const picture = o.ass === null ? 'null' : `setpts=PTS+${from}/TB,${BURN},setpts=PTS-${from}/TB`
+  const filter = o.vertical
+    ? `split[a][b];[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,gblur=sigma=30[back];[b]${picture},scale=1080:round(540/dar)*2[front];[back][front]overlay=(W-w)/2:(H-h)/2,setsar=1`
+    : picture
+  return ['-ss', String(from), '-t', String((o.end - o.start) / 1000), '-i', o.video, '-map', `0:${videoIndex}`, '-map', '0:a:0?', '-map_chapters', '-1',
+    '-vf', filter, ...encodeArgs(o), '-ac', '2']
 }
 
 /** Matroska has no place for data tracks, for example the chapters of an MP4. */
@@ -40,8 +54,15 @@ function muxArgs(o: ExportOptions, p: Probe): string[] {
     '-metadata:s:s:0', `language=${trackLanguage}`, '-metadata:s:s:0', `title=${trackTitle}`, '-disposition:s:0', 'default']
 }
 
+export const exportVideo = (o: ExportOptions, out: string, onProgress: OnProgress): Promise<boolean> =>
+  encode(o, out, onProgress, (p) => (o.mode === 'burn' ? burnArgs(o, videoStream(p).index) : muxArgs(o, p)))
+export const exportClip = (o: ClipOptions, out: string, onProgress: OnProgress): Promise<boolean> =>
+  encode(o, out, onProgress, (p) => clipArgs(o, videoStream(p).index), o.end - o.start)
+
 /** False when the user cancelled. */
-export async function exportVideo(o: ExportOptions, out: string, onProgress: OnProgress): Promise<boolean> {
+async function encode(
+  o: { video: string; ass: string | null }, out: string, onProgress: OnProgress, argsFor: (p: Probe) => string[], duration?: number
+): Promise<boolean> {
   if (running) throw new Error('Експорт уже виконується')
   if (resolve(out).toLowerCase() === resolve(o.video).toLowerCase()) throw new Error('Не можна замінити вихідне відео. Виберіть іншу назву.')
   running = true
@@ -56,12 +77,13 @@ export async function exportVideo(o: ExportOptions, out: string, onProgress: OnP
     // The ass filter has its own escaping for Windows paths: ffmpeg runs in this folder with plain names.
     dir = await mkdtemp(join(app.getPath('userData'), 'export-'))
     const p = await probe(o.video)
-    await writeFile(join(dir, 'subs.ass'), o.ass, 'utf8')
-    await mkdir(join(dir, 'fonts'))
-    for (const f of await fonts(o.video, p)) await copyFile(f, join(dir, 'fonts', basename(f)))
-    const args = o.mode === 'burn' ? burnArgs(o, videoStream(p).index) : muxArgs(o, p)
-    await ffmpeg([...args, part], {
-      cwd: dir, duration: p.duration, onProgress, onStart: (child) => { job = child; if (cancelled) child.kill() }
+    if (o.ass !== null) {
+      await writeFile(join(dir, 'subs.ass'), o.ass, 'utf8')
+      await mkdir(join(dir, 'fonts'))
+      for (const f of await fonts(o.video, p)) await copyFile(f, join(dir, 'fonts', basename(f)))
+    }
+    await ffmpeg([...argsFor(p), part], {
+      cwd: dir, duration: duration ?? p.duration, onProgress, onStart: (child) => { job = child; if (cancelled) child.kill() }
     })
     isReady = true
     await rename(part, out).catch(() => {

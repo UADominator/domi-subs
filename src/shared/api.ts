@@ -21,6 +21,8 @@ export interface OpenedVideo {
 }
 
 export interface ExportOptions { video: string; ass: string; mode: 'burn' | 'mux'; encoder: Encoder; quality: number }
+/** A short part of the video. "ass" is null without subtitles. "vertical" is 9:16. */
+export interface ClipOptions { video: string; ass: string | null; start: number; end: number; vertical: boolean; encoder: Encoder; quality: number }
 
 export type ChatEvent =
   | { type: 'session'; id: string }
@@ -88,6 +90,7 @@ export interface Api {
   saveStyles(styles: SavedStyle[]): Promise<void>
 
   exportVideo(o: ExportOptions): Promise<string | null>
+  exportClip(o: ClipOptions): Promise<string | null>
   cancelExport(): Promise<void>
   onProgress(cb: (p: Progress | null) => void): () => void
 

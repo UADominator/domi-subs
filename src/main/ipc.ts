@@ -1,12 +1,13 @@
 import { existsSync } from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { dialog, ipcMain } from 'electron'
-import type { ExportOptions, FileKind, OpenedVideo } from '../shared/api'
+import type { ClipOptions, ExportOptions, FileKind, OpenedVideo } from '../shared/api'
 import type { Fragment } from '../shared/fragment'
+import { formatTime } from '../shared/time'
 import { parseCsv, type Term, toCsv } from '../shared/glossary'
 import { findBurnedText } from './burned'
 import * as claude from './claude'
-import { cancelExport, exportVideo } from './export'
+import { cancelExport, exportClip, exportVideo } from './export'
 import type { Settings } from '../shared/settings'
 import { type OnProgress, probe } from './ffmpeg'
 import { finishedAt, readFolder, setFolder, VIDEO, videoFor, workPath } from './folders'
@@ -54,6 +55,14 @@ async function exportTo(o: ExportOptions): Promise<string | null> {
   const out = await askSavePath(`${base}.${extension}`, extension)
   if (!out) return null
   const done = await withProgress(`Експорт: ${basename(out)}`, true, (onProgress) => exportVideo(o, out, onProgress))
+  return done ? out : null
+}
+
+async function exportClipTo(o: ClipOptions): Promise<string | null> {
+  const time = formatTime(o.start).replaceAll(':', '-')
+  const out = await askSavePath(`${o.video.slice(0, -extname(o.video).length)} кліп ${time}.mp4`, 'mp4')
+  if (!out) return null
+  const done = await withProgress(`Кліп: ${basename(out)}`, true, (onProgress) => exportClip(o, out, onProgress))
   return done ? out : null
 }
 
@@ -139,6 +148,7 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
   saveStyles: storage.saveStyles,
 
   exportVideo: exportTo,
+  exportClip: exportClipTo,
   cancelExport,
 
   suggest: spell.suggest,

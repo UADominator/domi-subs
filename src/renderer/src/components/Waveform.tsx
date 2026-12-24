@@ -6,11 +6,13 @@ import { isDrawing, visible } from '../../../shared/tags'
 import {
   editLines, editor, groupOf, groups, markSegment, MIN_LENGTH_MS, select, selectedLines, setSelection, shiftLines, toggleSelection
 } from '../state/editor'
+import { clip } from '../state/clip'
 import { layout } from '../state/layout'
 import { fail } from '../state/notice'
 import { player } from '../state/player'
 import { project } from '../state/project'
 import { settings } from '../state/settings'
+import { ClipBar } from './ClipBar'
 
 /** click = the box is too narrow to drag. */
 type Part = 'start' | 'end' | 'body' | 'click'
@@ -231,6 +233,8 @@ function draw(canvas: HTMLCanvasElement, peaks: Uint8Array | null, drag: Drag | 
   g.fillStyle = '#0009'
   g.fillRect(0, 0, toX(0), height)
   g.fillRect(toX(duration()), 0, width, height)
+  const { range } = clip.get()
+  if (range) drawClip(g, range, height)
   if (band?.moved) {
     const x = toX(band.time)
     g.fillStyle = '#4f8cff33'
@@ -241,6 +245,30 @@ function draw(canvas: HTMLCanvasElement, peaks: Uint8Array | null, drag: Drag | 
   }
   g.fillStyle = '#ff5a5a'
   g.fillRect(toX(now), 0, 1.5, height)
+}
+
+function drawClip(g: CanvasRenderingContext2D, { start, end }: Span, height: number): void {
+  const [a, b] = [toX(start), toX(end)]
+  g.fillStyle = '#ffd24a2e'
+  g.fillRect(a, 0, b - a, height)
+  g.fillStyle = '#ffd24a'
+  g.fillRect(a, 0, 2, height)
+  g.fillRect(b - 2, 0, 2, height)
+}
+
+/** The edge of the marked clip under the pointer, as the opposite edge, which stays in place. */
+function clipAnchor(x: number): number | null {
+  const { range } = clip.get()
+  if (!range) return null
+  if (Math.abs(x - toX(range.end)) <= GRAB) return range.start
+  return Math.abs(x - toX(range.start)) <= GRAB ? range.end : null
+}
+
+function markClip(anchor: number, x: number): void {
+  // The subtitles can end after the video.
+  const inside = (ms: number): number => Math.round(Math.min(project.get().video?.duration ?? 0, Math.max(0, ms)))
+  const [start, end] = [inside(anchor), inside(toMs(x))].sort((a, b) => a - b)
+  if (end - start >= MIN_LENGTH_MS) clip.set({ range: { start, end } })
 }
 
 function partAt({ start, end }: Span, x: number): Part | null {
@@ -316,11 +344,14 @@ export function Waveform() {
   const overview = useRef<HTMLCanvasElement>(null)
   const drag = useRef<Drag | null>(null)
   const band = useRef<Band | null>(null)
+  /** The fixed edge of the clip that the user marks. */
+  const clipDrag = useRef<{ anchor: number; x: number; moved: boolean } | null>(null)
   /** Where the middle button grabbed the view. */
   const pan = useRef<{ x: number; y: number; start: number; top: number } | null>(null)
 
   useEffect(() => {
     peaks.current = null
+    clip.set({ range: null })
     if (!video) return
     let isCurrent = true
     window.api.peaks(video.path).then((p) => { if (isCurrent) peaks.current = p }).catch(fail)
@@ -341,7 +372,7 @@ export function Waveform() {
     let frame = 0
     const tick = (): void => {
       if (canvas.current) {
-        moveView(canvas.current.clientWidth, drag.current !== null || band.current !== null || pan.current !== null)
+        moveView(canvas.current.clientWidth, drag.current !== null || band.current !== null || pan.current !== null || clipDrag.current !== null)
         draw(canvas.current, peaks.current, drag.current, band.current)
         const { video: opened } = project.get()
         if (overview.current && opened) drawOverview(overview.current, canvas.current.clientWidth, opened.duration)
@@ -368,7 +399,7 @@ export function Waveform() {
   }
   return (
     <div className="timeline">
-    <canvas ref={canvas} className="wave" tabIndex={0}
+    <canvas ref={canvas} className="wave" tabIndex={0} data-tip="Кліп: Alt + перетягування"
       onKeyDown={(e) => {
         if (!e.ctrlKey || e.code !== 'KeyA') return
         e.preventDefault()
@@ -396,8 +427,12 @@ export function Waveform() {
           return
         }
         if (e.button !== 0) return
-        const target = targetAt(x, y, e.currentTarget.clientHeight)
         e.currentTarget.setPointerCapture(e.pointerId)
+        if (e.altKey && video) {
+          clipDrag.current = { anchor: clipAnchor(x) ?? toMs(x), x, moved: false }
+          return
+        }
+        const target = targetAt(x, y, e.currentTarget.clientHeight)
         if (!target || (target.group && (e.ctrlKey || e.shiftKey))) {
           band.current = { time: toMs(x), y, toX: x, toY: y, moved: false, group: target?.group, ctrl: e.ctrlKey, shift: e.shiftKey }
           return
@@ -415,6 +450,12 @@ export function Waveform() {
           scrollLanes(pan.current.top - (y - pan.current.y), e.currentTarget)
           return
         }
+        const c = clipDrag.current
+        if (c) {
+          c.moved ||= Math.abs(x - c.x) > MIN_DRAG
+          if (c.moved) markClip(c.anchor, x)
+          return
+        }
         const b = band.current
         if (b) {
           b.moved ||= Math.hypot(x - toX(b.time), y - b.y) > MIN_DRAG
@@ -423,6 +464,10 @@ export function Waveform() {
           return
         }
         const d = drag.current
+        if (!d && e.altKey) {
+          e.currentTarget.style.cursor = clipAnchor(x) === null ? 'crosshair' : 'ew-resize'
+          return
+        }
         if (!d) {
           const part = targetAt(x, y, e.currentTarget.clientHeight)?.part
           e.currentTarget.style.cursor = !part ? 'text' : part === 'body' || part === 'click' ? 'pointer' : 'ew-resize'
@@ -434,6 +479,7 @@ export function Waveform() {
       }}
       onPointerUp={(e) => {
         if (pan.current) { pan.current = null; return }
+        if (clipDrag.current) { clipDrag.current = null; return }
         const b = band.current
         band.current = null
         if (b) { applyBand(b, e.currentTarget.clientHeight); return }
@@ -448,6 +494,7 @@ export function Waveform() {
     <canvas ref={overview} className="overview" data-tip="Уся серія. Перетягніть рамку, щоб змінити видиму частину."
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); moveOverview(e) }}
       onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) moveOverview(e) }} />
+    <ClipBar />
     </div>
   )
 }

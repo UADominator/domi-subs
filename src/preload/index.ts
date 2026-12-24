@@ -67,6 +67,7 @@ const api: Api = {
   saveStyles: call('saveStyles'),
 
   exportVideo: call('exportVideo'),
+  exportClip: call('exportClip'),
   cancelExport: call('cancelExport'),
   onProgress: (cb) => on('progress', cb),
 

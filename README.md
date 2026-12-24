@@ -7,6 +7,7 @@ A desktop editor for translating anime subtitles into Ukrainian, by Dominator.
 - A style editor with a preview. Changed styles are kept for other episodes.
 - Claude chat beside the editor, a glossary and a Ukrainian spellchecker.
 - Sign placement and animation, reusable fragments, text recognition from image subtitles and from the picture.
+- Short clips: hold Alt and drag on the timeline, then save the marked part. Subtitles and the vertical 9:16 format are optional.
 - Export to a burned-in video, a video with a subtitle track, or a plain `.ass` file.
 
 ## Requirements
