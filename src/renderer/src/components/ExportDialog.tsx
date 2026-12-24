@@ -23,13 +23,14 @@ export function ExportDialog({ close }: { close: () => void }) {
   const [mode, setMode] = useState<keyof typeof MODES>(video ? 'burn' : 'ass')
   const [encoder, setEncoder] = useState(settings().export.encoder)
   const [quality, setQuality] = useState(settings().export.quality)
+  const [dropOthers, setDropOthers] = useState(true)
   const untranslated = countRows().new
 
   const start = attempt(async () => {
     close()
     const ass = serializeAss(doc, true)
     const { nameSuffix } = settings().export
-    const options = { video: video?.path ?? '', ass, encoder, quality }
+    const options = { video: video?.path ?? '', ass, dropOthers, encoder, quality }
     const out = mode === 'ass'
       ? await window.api.exportAss(path!.slice(0, -settings().files.workSuffix.length) + `${nameSuffix}.ass`, ass)
       : await window.api.exportVideo({ ...options, mode } satisfies ExportOptions)
@@ -56,6 +57,7 @@ export function ExportDialog({ close }: { close: () => void }) {
             <small>{quality}</small>
           </label>
         </div>}
+        {mode === 'mux' && <label><input type="checkbox" checked={dropOthers} onChange={() => setDropOthers(!dropOthers)} />Прибрати інші субтитри</label>}
         {untranslated > 0 && <p className="bad">Рядків без перекладу: {untranslated}. У них залишиться оригінал.</p>}
         <div className="bar end"><button onClick={close}>Скасувати</button><button className="primary" onClick={start}>Експортувати</button></div>
       </div>

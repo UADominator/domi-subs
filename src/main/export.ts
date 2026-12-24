@@ -46,7 +46,7 @@ const MKV_TYPES = ['video', 'audio', 'subtitle', 'attachment']
 
 function muxArgs(o: ExportOptions, p: Probe): string[] {
   const { trackLanguage, trackTitle } = settings().export
-  const streams = p.streams.filter((s) => MKV_TYPES.includes(s.codec_type))
+  const streams = p.streams.filter((s) => MKV_TYPES.includes(s.codec_type) && !(o.dropOthers && s.codec_type === 'subtitle'))
   // The new track is the first subtitle. The text subtitles of MP4 need another format.
   const converted = streams.filter((s) => s.codec_type === 'subtitle')
     .flatMap((s, i) => (s.codec_name === 'mov_text' ? [`-c:s:${i + 1}`, 'srt'] : []))

@@ -20,7 +20,8 @@ export interface OpenedVideo {
   glossary: Term[]
 }
 
-export interface ExportOptions { video: string; ass: string; mode: 'burn' | 'mux'; encoder: Encoder; quality: number }
+/** dropOthers = "mux" leaves out the subtitles of the source. */
+export interface ExportOptions { video: string; ass: string; mode: 'burn' | 'mux'; dropOthers: boolean; encoder: Encoder; quality: number }
 /** A short part of the video. "ass" is null without subtitles. "vertical" is 9:16. */
 export interface ClipOptions { video: string; ass: string | null; start: number; end: number; vertical: boolean; encoder: Encoder; quality: number }
 

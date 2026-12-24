@@ -1,6 +1,6 @@
 {
   "name": "domi-subs",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Subtitle translation editor",
   "main": "out/main/index.js",
   "scripts": {
