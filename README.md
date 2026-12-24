@@ -30,7 +30,7 @@ Start `start.bat`. The first start installs the dependencies and builds the app.
 ## Install
 
 1. Start `domi-subs.exe` and choose a folder. The exe copies itself there, starts from there and deletes the first file.
-2. To update, replace `domi-subs.exe` in that folder with the new one.
+2. To update, close the app and start the new `domi-subs.exe` from any folder. It replaces the installed copy only when its version is higher, and then starts the app.
 
 The folder holds the exe, the unpacked app (`app/`) and all your data (`data/`). To uninstall, use the Windows list of apps.
 

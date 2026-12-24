@@ -13,7 +13,7 @@ using Microsoft.VisualBasic.FileIO;
 using Microsoft.Win32;
 
 /// The exe that the user gets, with the Electron app as a zip inside.
-/// Outside an installed folder it installs itself. Inside one it unpacks the app once per build and starts it: an update only replaces this exe.
+/// Outside an installed folder it updates the installed copy, or installs itself when there is none. Inside one it unpacks the app once per build and starts it: an update only replaces this exe.
 ///
 ///   <folder>\domi-subs.exe   this file
 ///   <folder>\app\<build>\    the unpacked app
@@ -42,7 +42,13 @@ static class Launcher
         Application.SetCompatibleTextRenderingDefault(false);
         try
         {
-            if (!IsInstalled(Here)) { Application.Run(new InstallForm()); return; }
+            if (!IsInstalled(Here))
+            {
+                string previous = PreviousFolder();
+                if (previous != null && IsInstalled(previous)) Update(previous, false, false);
+                else Application.Run(new InstallForm());
+                return;
+            }
             if (args.Length == 1 && args[0] == UninstallSwitch) { Application.Run(new UninstallForm()); return; }
             bool installed = args.Length == 2 && args[0] == InstalledFrom;
             Start(installed ? new string[0] : args);
@@ -52,7 +58,7 @@ static class Launcher
     }
 
     /// Versions without the marker file are known by the folders of their builds.
-    static bool IsInstalled(string folder)
+    public static bool IsInstalled(string folder)
     {
         string app = Path.Combine(folder, "app");
         return Directory.Exists(app) && (File.Exists(Path.Combine(app, Marker)) || Builds(app).Any());
@@ -163,6 +169,44 @@ static class Launcher
         if (desktop) CreateShortcut(Environment.SpecialFolder.DesktopDirectory, target);
         if (startMenu) CreateShortcut(Environment.SpecialFolder.Programs, target);
         Process.Start(new ProcessStartInfo(target, inPlace ? "" : InstalledFrom + " \"" + Self + "\"") { UseShellExecute = false });
+    }
+
+    /// Only a newer version replaces the installed one.
+    public static void Update(string folder, bool desktop, bool startMenu)
+    {
+        string target = Path.Combine(folder, FileName + ".exe");
+        if (File.Exists(target))
+        {
+            Version installed = AssemblyName.GetAssemblyName(target).Version, own = Assembly.GetExecutingAssembly().GetName().Version;
+            if (own <= installed)
+            {
+                string text = own == installed
+                    ? "Версію " + own.ToString(3) + " уже встановлено."
+                    : "Уже встановлено новішу версію " + installed.ToString(3) + ". Цей файл має версію " + own.ToString(3) + ".";
+                text += " Зараз відкриється встановлена програма.";
+                MessageBox.Show(text, Name, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                Process.Start(new ProcessStartInfo(target) { UseShellExecute = false });
+                return;
+            }
+        }
+        // While the old version runs, the new one would only bring its window to the front and exit.
+        while (IsRunning(folder))
+        {
+            string text = Name + " зараз працює. Щоб оновити програму, закрийте її й спробуйте ще раз.";
+            if (MessageBox.Show(text, Name, MessageBoxButtons.RetryCancel, MessageBoxIcon.Information) != DialogResult.Retry) return;
+        }
+        Install(folder, desktop, startMenu);
+    }
+
+    /// Windows refuses to open the exe of a running program for writing.
+    static bool IsRunning(string folder)
+    {
+        foreach (string exe in Builds(Path.Combine(folder, "app")).Select(dir => Path.Combine(dir, FileName + ".exe")).Where(File.Exists))
+        {
+            try { File.Open(exe, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite).Dispose(); }
+            catch (IOException) { return true; }
+        }
+        return false;
     }
 
     /// Windows locks the file until the installer exits.
@@ -295,7 +339,8 @@ class InstallForm : DarkForm
         try
         {
             folder.Text = Launcher.OwnFolder(folder.Text);
-            Launcher.Install(folder.Text, desktop.Checked, startMenu.Checked);
+            if (Launcher.IsInstalled(folder.Text)) Launcher.Update(folder.Text, desktop.Checked, startMenu.Checked);
+            else Launcher.Install(folder.Text, desktop.Checked, startMenu.Checked);
             Close();
         }
         catch (UnauthorizedAccessException) { Launcher.ShowError("Немає дозволу на запис у цю папку. Виберіть іншу."); }
