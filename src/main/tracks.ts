@@ -4,6 +4,7 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promise
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { readTrack, type TrackFile } from '../shared/tracks'
 import { ffmpeg, type Probe, type Stream } from './ffmpeg'
+import { prefsOf, workPath } from './folders'
 import { recognize } from './ocr'
 import { readPgs } from './pgs'
 import { serve } from './protocol'
@@ -93,13 +94,13 @@ async function imageTracks(path: string, streams: Stream[], onStart: () => void)
 }
 
 /** Named after the video: "episode.ass", "episode.ja.srt". */
-async function neighbourTracks(path: string): Promise<TrackFile[]> {
+async function tracksIn(dir: string, path: string, kind: string, isWork: (file: string) => boolean): Promise<TrackFile[]> {
   const base = basename(path, extname(path))
-  const names = (await readdir(dirname(path))).filter((n) =>
-    n.startsWith(`${base}.`) && FILES.includes(extname(n).toLowerCase()) && !n.endsWith(settings().files.workSuffix))
+  const names = (await readdir(dir)).filter((n) =>
+    n.startsWith(`${base}.`) && FILES.includes(extname(n).toLowerCase()) && !isWork(join(dir, n)))
   const tracks = await Promise.all(names.map(async (n) => {
     try {
-      const track = { id: `file:${n}`, label: n.slice(base.length + 1), text: await readSubs(join(dirname(path), n)) }
+      const track = { id: `${kind}:${n}`, label: n.slice(base.length + 1), text: await readSubs(join(dir, n)) }
       // A damaged file throws here and not later, when it would stop the whole opening.
       readTrack(track)
       return track
@@ -108,21 +109,29 @@ async function neighbourTracks(path: string): Promise<TrackFile[]> {
   return tracks.filter((t) => t !== null)
 }
 
+async function chosenTracks(path: string): Promise<TrackFile[]> {
+  const { subsDir } = prefsOf(dirname(path))
+  if (!subsDir) return []
+  const work = workPath(path, path)
+  return tracksIn(subsDir, path, 'subs', (f) => f === work)
+}
+
 export async function findTracks(path: string, p: Probe, onRecognize: () => void): Promise<{ tracks: TrackFile[]; source: string | null }> {
   const { languages, skipTitles } = settings().source
   const skip = new RegExp(skipTitles, 'i')
   const ofKind = (codecs: string[]): Stream[] => p.streams.filter((s) => s.codec_type === 'subtitle' && codecs.includes(s.codec_name ?? ''))
   const text = await shared(`text ${path}`, () => textTracks(path, ofKind(TEXT_CODECS)))
-  const files = await neighbourTracks(path)
+  const files = await tracksIn(dirname(path), path, 'file', (f) => f.endsWith(settings().files.workSuffix))
+  const chosen = await chosenTracks(path).catch((e: Error) => { sendToPage('settingsError', `Не вдалося прочитати папку із субтитрами: ${e.message}`); return [] })
   const images = await shared(`image ${path}`, () => imageTracks(path, ofKind([IMAGE_CODEC]), onRecognize))
     .catch((e: Error) => { sendToPage('settingsError', e.message); return [] })
   const isPreferred = (t: TrackFile): boolean => {
     const s = p.streams.find((x) => streamId(x) === t.id)
     return languages.includes(s?.tags?.language ?? '') && !(skipTitles && skip.test(s?.tags?.title ?? ''))
   }
-  const tracks = [...text, ...files, ...images]
-  // Real text is better than recognized text.
-  const source = text.find(isPreferred) ?? text[0] ?? files[0] ?? images.find(isPreferred) ?? images[0]
+  const tracks = [...chosen, ...text, ...files, ...images]
+  // The user chose the folder on purpose. Real text is better than recognized text.
+  const source = chosen[0] ?? text.find(isPreferred) ?? text[0] ?? files[0] ?? images.find(isPreferred) ?? images[0]
   return { tracks, source: source?.id ?? null }
 }
 

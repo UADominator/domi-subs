@@ -15,12 +15,14 @@ using Microsoft.Win32;
 /// The exe that the user gets, with the Electron app as a zip inside.
 /// Outside an installed folder it installs itself. Inside one it unpacks the app once per build and starts it: an update only replaces this exe.
 ///
-///   <folder>\Domi subs.exe   this file
+///   <folder>\domi-subs.exe   this file
 ///   <folder>\app\<build>\    the unpacked app
 ///   <folder>\data\           all data of the user
 static class Launcher
 {
     public const string Name = "Domi subs";
+    /// The "name" in package.json, for files and folders.
+    public const string FileName = "domi-subs";
     const string InstalledFrom = "--installed-from", UninstallSwitch = "--uninstall";
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Name;
 
@@ -29,7 +31,7 @@ static class Launcher
     static readonly string AppDir = Path.Combine(Here, "app");
     static readonly string DataDir = Path.Combine(Here, "data");
     /// Made by the installer in "app". Other programs have folders named "app" and "data" too.
-    const string Marker = "domi-subs.txt";
+    const string Marker = FileName + ".txt";
     /// "1.0.0-1a2b3c4d", see Build.Id. An unfinished or an old build has an ending.
     static readonly Regex BuildName = new Regex(@"-[0-9a-f]{8}(\.part)?(\.old)?$");
 
@@ -84,7 +86,7 @@ static class Launcher
                 if (!Directory.Exists(runtime)) return;
                 Register();
                 string arguments = string.Join(" ", new[] { "--user-data-dir=" + DataDir }.Concat(files).Select(a => "\"" + a + "\""));
-                var info = new ProcessStartInfo(Path.Combine(runtime, Name + ".exe"), arguments);
+                var info = new ProcessStartInfo(Path.Combine(runtime, FileName + ".exe"), arguments);
                 info.UseShellExecute = false;
                 info.WorkingDirectory = Here;
                 info.EnvironmentVariables["DOMI_LAUNCHER"] = Self;
@@ -143,11 +145,11 @@ static class Launcher
         folder = Path.GetFullPath(folder.Trim());
         // This exe can be the installer itself.
         bool free = !Directory.Exists(folder) || Directory.EnumerateFileSystemEntries(folder)
-            .All(path => string.Equals(Path.GetFileName(path), Name + ".exe", StringComparison.OrdinalIgnoreCase));
+            .All(path => string.Equals(Path.GetFileName(path), FileName + ".exe", StringComparison.OrdinalIgnoreCase));
         // An uninstall can leave the data.
         bool hasOnlyData = File.Exists(Path.Combine(folder, "data", "Local State")) && !Directory.Exists(Path.Combine(folder, "app"));
         bool ours = IsInstalled(folder) || hasOnlyData;
-        return free || ours ? folder : Path.Combine(folder, Name);
+        return free || ours ? folder : Path.Combine(folder, FileName);
     }
 
     public static void Install(string folder, bool desktop, bool startMenu)
@@ -155,7 +157,7 @@ static class Launcher
         Directory.CreateDirectory(Path.Combine(folder, "app"));
         WriteMarker(Path.Combine(folder, "app"));
         Directory.CreateDirectory(Path.Combine(folder, "data"));
-        string target = Path.Combine(folder, Name + ".exe");
+        string target = Path.Combine(folder, FileName + ".exe");
         bool inPlace = string.Equals(target, Self, StringComparison.OrdinalIgnoreCase);
         if (!inPlace) File.Copy(Self, target, true);
         if (desktop) CreateShortcut(Environment.SpecialFolder.DesktopDirectory, target);
@@ -271,7 +273,7 @@ class InstallForm : DarkForm
     {
         Add(new Label { Text = "Папка для встановлення:" }, 20, 18, 440, 24);
         folder = Add(new TextBox { BackColor = Control, ForeColor = ForeColor, BorderStyle = BorderStyle.FixedSingle }, 20, 48, 330, 28);
-        folder.Text = Launcher.PreviousFolder() ?? Path.Combine(Path.GetPathRoot(Application.ExecutablePath), Launcher.Name);
+        folder.Text = Launcher.PreviousFolder() ?? Path.Combine(Path.GetPathRoot(Application.ExecutablePath), Launcher.FileName);
         AddButton("Огляд…", Control, 360, 45, 100).Click += (s, e) => Browse();
         desktop = Add(new CheckBox { Text = "Створити ярлик на робочому столі", Checked = true }, 20, 88, 440, 26);
         startMenu = Add(new CheckBox { Text = "Додати до меню «Пуск»", Checked = true }, 20, 116, 440, 26);

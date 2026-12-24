@@ -88,7 +88,7 @@ export function Editor() {
   const { checks } = useSettings()
   const [raw, setRaw] = useState(false)
   const line = activeLine()
-  if (!line) return <div className="editor empty">{path ? 'Рядків немає' : 'Перетягніть сюди відео або файл .ass'}</div>
+  if (!line) return <div className="editor empty">{path ? (doc.lines.length ? 'Виберіть рядок у таблиці або на таймлайні' : 'Рядків немає') : 'Перетягніть сюди відео або файл .ass'}</div>
 
   const lines = targetLines()
   const isArt = isDrawing(line.orig ?? line.text)

@@ -30,6 +30,7 @@ function stepFromPlayhead(by: 1 | -1): void {
 
 /** The next row is found first: an approved row can leave the filtered list. */
 function approve(): void {
+  if (!activeLine()) return
   const list = rows()
   const next = list[currentIndex(list) + 1]
   setStatus('ok')
@@ -61,7 +62,8 @@ export const COMMANDS: Record<Command, () => void> = {
   frameBack: () => player.step(-1),
   frameForward: () => player.step(1),
   replace: () => replaceBar.set({ open: !replaceBar.get().open }),
-  delete: deleteSelected
+  delete: deleteSelected,
+  deselect: () => select([])
 }
 
 /** "Готово (Ctrl+Enter)" for a tooltip. */
@@ -71,7 +73,7 @@ export const hint = (label: string, command: Command): string => {
 }
 
 const isTextField = (t: EventTarget | null): boolean =>
-  t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && !['range', 'checkbox', 'radio'].includes(t.type))
+  t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'color'].includes(t.type))
 export const isTyping = (): boolean => isTextField(document.activeElement)
 
 /** A field of the document has data-document. In any other field, undo changes the typed text. */

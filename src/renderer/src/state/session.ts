@@ -7,6 +7,7 @@ import { layout } from './layout'
 import { attempt, fail, notify } from './notice'
 import { startPlayback } from './playback'
 import { open, project, save, scheduleSave } from './project'
+import { flushStyles, startStyles } from './savedStyles'
 
 const SESSION_SAVE_MS = 5000
 let shiftHeld = false
@@ -52,11 +53,13 @@ export function startSession(): void {
 
   startPlayback()
   editor.subscribe(scheduleSave)
+  startStyles()
   setInterval(() => { if (project.get().saving === 'saved' && !chat.get().busy) save().catch(fail) }, SESSION_SAVE_MS)
-  window.api.onClose(() => {
+  window.api.onClose(async () => {
     // An open field saves its text on blur.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-    return save()
+    const failed = (await Promise.allSettled([save(), flushStyles()])).find((r) => r.status === 'rejected')
+    if (failed) throw failed.reason
   })
   window.api.onTool(callTool)
   window.api.onOpenFile((file) => attempt(() => open(file))())

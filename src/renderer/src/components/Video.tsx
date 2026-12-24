@@ -1,18 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import JASSUB from 'jassub'
 import fallbackFont from 'jassub/dist/default.woff2?url'
-import { Eye, Pause, Play, Repeat, SkipBack, SkipForward, StepBack, StepForward, TextSelect, Volume2, VolumeX } from 'lucide-react'
-import { type Doc, serializeAss } from '../../../shared/document'
+import { Captions, Eye, FolderOpen, Pause, Play, Repeat, SkipBack, SkipForward, StepBack, StepForward, TextSelect, Volume2, VolumeX } from 'lucide-react'
+import { type Doc, parseAss, serializeAss } from '../../../shared/document'
 import { formatTime } from '../../../shared/time'
 import { COMMANDS, hint } from '../state/commands'
 import { addCaught, editor } from '../state/editor'
+import { loadVideoFonts } from '../state/fonts'
 import { layout, type PlayMode } from '../state/layout'
-import { fail, notify } from '../state/notice'
+import { attempt, fail, notify } from '../state/notice'
 import { player } from '../state/player'
 import { preview } from '../state/preview'
 import { project } from '../state/project'
 import { SignOverlay } from './SignOverlay'
-import { IconButton, Menu } from './ui'
+import { IconButton, Menu, MenuItem } from './ui'
 
 const REDRAW_DELAY_MS = 120
 /** A Windows font loads after the first drawing, and a paused video does not draw again by itself. */
@@ -59,22 +60,57 @@ class Screen {
   }
 }
 
-function useSubtitles(video: React.RefObject<HTMLVideoElement | null>, url: string | null, original: boolean): void {
-  const { doc } = editor.use()
+function useSubtitles(video: React.RefObject<HTMLVideoElement | null>, url: string | null, original: boolean, overlay: Doc | null): void {
+  const { doc: translation } = editor.use()
+  const doc = overlay ?? translation
   const { doc: draft } = preview.use()
   const screen = useRef<Screen | null>(null)
 
   useEffect(() => {
     if (!url || !video.current) return
-    const next = new Screen(video.current, subtitles(editor.get().doc, original), project.get().video?.fontUrls ?? [])
+    const next = new Screen(video.current, subtitles(overlay ?? editor.get().doc, original), project.get().video?.fontUrls ?? [])
     screen.current = next
     return () => { screen.current = null; next.close() }
   }, [url])
   useEffect(() => {
-    if (draft) { screen.current?.show(subtitles(draft, original)).catch(fail); return }
+    if (draft && !overlay) { screen.current?.show(subtitles(draft, original)).catch(fail); return }
     const timer = setTimeout(() => screen.current?.show(subtitles(doc, original)).catch(fail), REDRAW_DELAY_MS)
     return () => clearTimeout(timer)
   }, [doc, draft, original])
+}
+
+/** Other subtitles on the video, only for viewing. */
+interface Overlay { id: string; label: string; doc: Doc }
+
+function OverlayMenu({ overlay, onChange }: { overlay: Overlay | null; onChange: (overlay: Overlay | null) => void }) {
+  const { tracks, video } = project.use()
+  /** Picked here. They stay in the menu while this episode is open. */
+  const [files, setFiles] = useState<Overlay[]>([])
+  useEffect(() => setFiles([]), [video])
+  const pick = attempt(async () => {
+    const path = await window.api.pick('track', video?.path)
+    if (!path) return
+    const { id, label, text } = await window.api.openTrack(path)
+    if (project.get().video !== video) return
+    const file = { id: `overlay:${id}`, label, doc: parseAss(text) }
+    setFiles((old) => [...old.filter((f) => f.id !== file.id), file])
+    onChange(file)
+  })
+  const item = (id: string, label: string, choose: () => Overlay | null) => (
+    <button key={id} className={`item ${id === (overlay?.id ?? '') ? 'on' : ''}`} aria-pressed={id === (overlay?.id ?? '')} onClick={attempt(() => onChange(choose()))}>
+      <span className="title">{label}</span>
+    </button>
+  )
+  return (
+    <Menu icon={Captions} label="Субтитри на відео" text={overlay ? 'Інші субтитри' : undefined}>
+      <small className="caption">Субтитри на відео</small>
+      {item('', 'Мій переклад', () => null)}
+      {tracks.map((t) => item(t.id, t.label, () => ({ id: t.id, label: t.label, doc: parseAss(t.source) })))}
+      {files.map((f) => item(f.id, f.label, () => f))}
+      <hr />
+      <MenuItem icon={FolderOpen} disabled={!video} onClick={pick}>Вибрати файл субтитрів…</MenuItem>
+    </Menu>
+  )
 }
 
 function Clock() {
@@ -115,7 +151,10 @@ export function Video() {
   /** A click catches the subtitle in the picture instead of play and pause. */
   const [catching, setCatching] = useState(false)
   const [playing, setPlaying] = useState(false)
-  useSubtitles(el, url, original)
+  const [overlay, setOverlay] = useState<Overlay | null>(null)
+  useSubtitles(el, url, original, overlay?.doc ?? null)
+  useEffect(() => setOverlay(null), [video])
+  useEffect(() => { loadVideoFonts(video?.fontUrls ?? []).catch(fail) }, [video])
 
   // Before the effects of components that listen to the video.
   useLayoutEffect(() => { player.el = el.current }, [])
@@ -157,7 +196,7 @@ export function Video() {
       <div className={`screen ${catching ? 'catching' : ''}`}>
         <video ref={el} src={url ?? undefined} preload="auto" onClick={(e) => { if (catching) catchAt(e.clientX, e.clientY).catch(fail); else player.toggle() }} onLoadedMetadata={onReady}
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => { if (url) playCopy() }} />
-        {tab === 'signs' && !catching && <SignOverlay />}
+        {tab === 'signs' && !catching && !overlay && <SignOverlay />}
       </div>
       <div className="bar">
         <IconButton icon={SkipBack} label={hint('Попередній рядок', 'previous')} onClick={COMMANDS.previous} />
@@ -169,6 +208,7 @@ export function Video() {
         <Clock />
         <span className="space" />
         <IconButton icon={TextSelect} label="Розпізнати вшиті субтитри: увімкніть і клацніть текст на відео" active={catching} onClick={() => setCatching(!catching)} />
+        <OverlayMenu overlay={overlay} onChange={setOverlay} />
         <IconButton icon={Eye} label="Показати оригінал" active={original} onClick={() => setOriginal(!original)} />
         <IconButton icon={muted ? VolumeX : Volume2} label={muted ? 'Увімкнути звук' : 'Вимкнути звук'} onClick={() => layout.set({ muted: !muted })} />
         <input type="range" className="volume" min={0} max={1} step={0.02} value={muted ? 0 : volume} aria-label="Гучність" data-tip="Гучність"

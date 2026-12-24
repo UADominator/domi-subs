@@ -1,4 +1,4 @@
-import type { OpenedVideo } from '../../../shared/api'
+import type { Folder, OpenedVideo } from '../../../shared/api'
 import { asOriginal, type Doc, emptyDoc, idsOf, type LineIds, parseAss, serializeAss, withIds } from '../../../shared/document'
 import type { Term } from '../../../shared/glossary'
 import { segmentsFromChapters } from '../../../shared/segments'
@@ -31,11 +31,14 @@ export const project = createStore<ProjectState>({
 window.api.onSpellReady(() => project.set({ dictionary: project.get().dictionary + 1 }))
 
 export const fileName = (path: string): string => path.split(/[\\/]/).pop()!
-const withoutExtension = (path: string): string => path.replace(/\.[^.\\/]+$/, '')
+/** The root of a disk keeps its slash: "E:" alone means another place. */
+export const folderOf = (path: string): string => path.replace(/[\\/][^\\/]*$/, '').replace(/^[a-z]:$/i, '$&\\')
 
 let savedDoc: Doc = editor.get().doc
 let savedTerms: Term[] = []
 let savedSession = ''
+/** The lines are, or were, in the translation file. */
+let hasFile = false
 /** Grows with each opened episode: a save that is still running belongs to the old one. */
 let opened = 0
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -54,8 +57,18 @@ function currentSession(): Session {
   }
 }
 
+/** One after another: no save writes to a place that the files leave. */
+let queue: Promise<unknown> = Promise.resolve()
+function inTurn<T>(task: () => Promise<T>): Promise<T> {
+  const job = queue.then(task)
+  queue = job.catch(() => {})
+  return job
+}
+
 /** Throws when the disk refuses: the caller must not lose the work. */
-export async function save(): Promise<void> {
+export const save = (): Promise<void> => inTurn(write)
+
+async function write(): Promise<void> {
   clearTimeout(timer)
   const { path, terms, video } = project.get()
   if (!path) return
@@ -65,7 +78,10 @@ export async function save(): Promise<void> {
   const episode = opened
   const isOpen = (): boolean => episode === opened
   try {
-    if (doc !== savedDoc) await window.api.saveAss(path, serializeAss(doc))
+    if (doc !== savedDoc) {
+      await window.api.saveAss(path, serializeAss(doc))
+      if (isOpen()) hasFile = true
+    }
     if (isOpen()) savedDoc = doc
     if (isOpen() && terms !== savedTerms && video) await window.api.saveGlossary(video.glossaryPath, terms.filter((t) => t.en || t.uk))
     if (isOpen()) savedTerms = terms
@@ -126,11 +142,11 @@ async function load(file: string, opening: number): Promise<boolean> {
   const { workSuffix } = settings().files
   const isAss = /\.ass$/i.test(file)
   const isWork = file.endsWith(workSuffix)
-  const path = isWork ? file : withoutExtension(file) + workSuffix
 
   const videoPath = isAss ? (await window.api.videoFor(file)) ?? (await window.api.pick('video')) : file
   const video = videoPath ? await window.api.openVideo(videoPath) : null
   if (await isLate()) return false
+  const path = await window.api.workPath(file, videoPath)
   const saved = await window.api.readAss(path)
   if (saved !== null) await window.api.backup(path)
 
@@ -175,15 +191,83 @@ async function load(file: string, opening: number): Promise<boolean> {
   })
   savedDoc = doc
   savedTerms = terms
+  hasFile = isWorkFile || isEdited
   project.set({
     video, path, saving: 'saved', terms, tracks,
     shown: session?.shown ?? tracks.filter((t) => t.id !== video?.sourceTrack).map((t) => t.id)
   })
+  if (video) layout.set({ folder: folderOf(video.path) })
   layout.set({ lastFile: file, recent: [file, ...layout.get().recent.filter((f) => f !== file)].slice(0, MAX_RECENT) })
   if (source === null) {
     notify('У відео немає субтитрів. Додайте файл через меню «Порівняти» або створіть нові рядки.', true)
   }
   return true
+}
+
+export async function chooseFolder(): Promise<void> {
+  const folder = await window.api.pickFolder(layout.get().folder ?? undefined)
+  if (folder) layout.set({ folder, tab: 'episodes' })
+}
+
+/** The disk ignores the case of names. */
+const isSame = (a: string, b: string | null): boolean => a.toLowerCase() === b?.toLowerCase()
+
+/** After a move: the recent files and later saves go to the new place. */
+function relocate(old: Folder, next: Folder): void {
+  const { path } = project.get()
+  const moves = old.episodes.filter((e) => e.translated || isSame(e.work, path))
+    .map((e) => ({ from: e.work, to: next.episodes.find((n) => n.path === e.path)?.work ?? e.work }))
+  const move = (file: string): string => moves.find((m) => isSame(m.from, file))?.to ?? file
+  const { lastFile, recent } = layout.get()
+  layout.set({ lastFile: lastFile && move(lastFile), recent: recent.map(move) })
+  if (!path || isSame(move(path), path)) return
+  project.set({ path: move(path) })
+  // The old file can be on a disk that is not connected: writes the text again.
+  if (hasFile) savedDoc = emptyDoc()
+  savedSession = ''
+}
+
+/** null when the user changed their mind. */
+export async function changeFolder(path: string, patch: Partial<Pick<Folder, 'saveDir' | 'subsDir'>>): Promise<Folder | null> {
+  const error: unknown = await save().then(() => null, (e) => e)
+  // Another folder for translations helps when the old one refuses files.
+  if (error && patch.saveDir === undefined) throw error
+  const old = await window.api.folder(path)
+  const works = old.episodes.filter((e) => e.translated).length
+  const finished = patch.saveDir === undefined ? [] : await window.api.finishedAt(path, patch.saveDir)
+  const isFinished = (work: string | null): boolean => finished.some((f) => isSame(f, work))
+  const { path: current } = project.get()
+  // The text in the editor has no file at the old place: it would be lost.
+  if (current && isFinished(current) && (hasFile || !isSaved())) {
+    throw new Error(`Папку не змінено, бо на новому місці вже є файл ${fileName(current)}, і він замінив би відкритий переклад.`)
+  }
+  const effects = [
+    works && `Наявні переклади (${works}) буде перенесено на нове місце.`,
+    finished.length && `На новому місці вже є файли з назвами цих серій: ${finished.map(fileName).join(', ')}. Їх буде відкрито як переклади цього серіалу.`
+  ].filter(Boolean)
+  if (effects.length && !confirm(`${effects.join(' ')} Продовжити?`)) {
+    if (error) fail(error)
+    return null
+  }
+  const next = await inTurn(async () => {
+    const changed = await window.api.setFolder(path, patch)
+    // An open episode that gets a finished translation keeps its old path: no save replaces that file.
+    relocate({ ...old, episodes: old.episodes.filter((e) => !isFinished(e.work)) }, changed)
+    return changed
+  })
+  const now = project.get()
+  const replaced = old.episodes.find((e) => isFinished(e.work) && isSame(e.work, now.path))
+  if (replaced) {
+    await open(now.video?.path ?? replaced.path)
+    return next
+  }
+  const episode = next.episodes.find((e) => isSame(e.work, now.path))
+  // Untranslated lines from an opened .ass stay: the video would bring other ones.
+  const canReopen = episode?.translated || !/\.ass$/i.test(layout.get().lastFile ?? '')
+  if (patch.subsDir !== undefined && episode && now.video && canReopen) await open(now.video.path)
+  // The folder is changed already: an error here is only shown.
+  else await save().catch(fail)
+  return next
 }
 
 export async function addTrack(): Promise<void> {
@@ -199,10 +283,15 @@ export const toggleTrack = (id: string): void => {
   project.set({ shown: shown.includes(id) ? shown.filter((x) => x !== id) : [...shown, id] })
 }
 
+/** Began from another track: their styles are not a change of the user. */
+export const restarted = new WeakSet<Doc>()
+
 /** Undo brings the old lines back. */
 export function translateFrom(track: Track): void {
   const { segments } = editor.get().doc
-  edit(() => ({ ...asOriginal(parseAss(track.source)), segments, track: track.id }))
+  const doc = { ...asOriginal(parseAss(track.source)), segments, track: track.id }
+  restarted.add(doc)
+  edit(() => doc)
   select(editor.get().doc.lines.slice(0, 1))
 }
 

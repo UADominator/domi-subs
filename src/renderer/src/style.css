@@ -85,7 +85,7 @@ main { display: grid; grid-template-rows: calc(var(--top) - 5px) 5px var(--wave)
 .chip { background: var(--selected); border-radius: 10px; padding: 1px 9px; font-size: 12px; user-select: text; }
 .chip.bad { background: #47282a; }
 
-.wave { display: block; width: 100%; height: 100%; touch-action: none; }
+.wave { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
 
 .table { display: flex; flex-direction: column; min-height: 0; }
 .table > .bar { padding: 5px 8px; }
@@ -125,7 +125,22 @@ aside > .tabs { padding: 6px; border-bottom: 1px solid var(--line); overflow-x: 
 .grid input { padding: 4px 6px; }
 .grid span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .terms { grid-template-columns: 1fr 1fr .8fr .8fr 26px; }
-.styles { grid-template-columns: 1fr 1.6fr 58px; }
+
+.episode { padding: 6px 10px; }
+.episode .title { text-align: left; }
+.episode svg { color: var(--ok); flex-shrink: 0; }
+
+.style { display: block; width: 100%; padding: 0; overflow: hidden; text-align: left; border: 1px solid var(--line); }
+.bar > .style { flex: 1 1 0; }
+.style.on { border-color: var(--accent); }
+.style > small { display: flex; justify-content: space-between; gap: 8px; padding: 3px 8px; }
+.sample { display: block; height: 52px; padding: 0 10px; line-height: 52px; background: linear-gradient(90deg, #30343e, #7d8494); overflow: hidden; white-space: nowrap; text-align: center; paint-order: stroke fill; }
+.look { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.look label { display: grid; grid-template-columns: 1fr 72px; }
+.look input[type=color] { width: 72px; height: 28px; padding: 2px; }
+.fonts { max-height: 260px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+.fonts button { display: block; width: 100%; padding: 4px 10px; background: none; border-radius: 0; text-align: left; font-size: 17px; line-height: 26px; height: 34px; overflow: hidden; content-visibility: auto; contain-intrinsic-size: auto 34px; }
+.fonts button.on { background: var(--selected); }
 
 .panel.chat { overflow: hidden; }
 .messages { flex: 1 1 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; user-select: text; }

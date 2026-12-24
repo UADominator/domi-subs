@@ -11,10 +11,10 @@ const activeGroup = (): Group | undefined => {
   return active === null ? undefined : groupOf(active)
 }
 
-/** Never takes the line away from a user who types or has selected several. */
+/** Never takes the line away from a user who types, has selected several or has cleared the selection. */
 function followPlayback(now: number): void {
   const current = activeGroup()
-  if (isTyping() || (current && isOnScreen(current, now)) || editor.get().selected.size > (current?.lines.length ?? 0)) return
+  if (editor.get().active === null || isTyping() || (current && isOnScreen(current, now)) || editor.get().selected.size > (current?.lines.length ?? 0)) return
   const next = groups().findLast((g) => isOnScreen(g, now) && !g.lines[0].comment && !isDrawing(g.lines[0].orig ?? g.lines[0].text))
   if (next) select(next.lines)
 }

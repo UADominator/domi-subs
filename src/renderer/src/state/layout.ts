@@ -2,7 +2,7 @@ import { createStore } from './store'
 
 /** free = play on, stop = pause at the end of the line, loop = repeat the line. */
 export type PlayMode = 'free' | 'stop' | 'loop'
-export type Tab = 'chat' | 'glossary' | 'fragments' | 'signs' | 'styles'
+export type Tab = 'episodes' | 'chat' | 'glossary' | 'fragments' | 'signs' | 'styles'
 
 /** Kept between launches. */
 export interface Layout {
@@ -22,6 +22,10 @@ export interface Layout {
   /** Select the line that sounds now. */
   follow: boolean
   lastFile: string | null
+  /** Its episodes are listed. */
+  folder: string | null
+  /** Changed styles are kept for other episodes. */
+  autoSaveStyles: boolean
   /** Opened files, the latest first. */
   recent: string[]
 }
@@ -29,7 +33,7 @@ export interface Layout {
 const KEY = 'layout'
 const INITIAL: Layout = {
   side: 380, top: 46, wave: 110, video: 58, tab: 'chat', volume: 1, muted: false, waveScale: 0.1, grouped: true,
-  playMode: 'free', follow: true, lastFile: null, recent: []
+  playMode: 'free', follow: true, lastFile: null, folder: null, autoSaveStyles: true, recent: []
 }
 
 function read(): Partial<Layout> {

@@ -1,4 +1,4 @@
-import { formatFields } from './document'
+import { type Doc, formatFields } from './document'
 
 export type Style = Record<string, string>
 
@@ -32,6 +32,55 @@ export function setStyle(head: string, name: string, patch: Style): string {
     return `Style: ${fields.map((f) => (patch[f] ?? style[f]).replace(/,/g, '')).join(',')}`
   }).join('\n')
 }
+
+/** Missing fields come from the first style of the file. */
+export function addStyle(head: string, style: Style): string {
+  const fields = fieldsOf(head)
+  const row = (s: Style): string => `Style: ${fields.map((f) => (s[f] ?? '').replace(/,/g, '')).join(',')}`
+  return addStyleRows(head, [row({ ...getStyles(head)[0], ...style })])
+}
+
+/** Also in the lines and in the {\\rName} tags. */
+export function renameStyle(doc: Doc, from: string, to: string): Doc {
+  const inTags = (text: string): string => text.replace(/\\r([^\\}]+)/g, (tag, name: string) => (name === from ? `\\r${to}` : tag))
+  return {
+    ...doc, head: setStyle(doc.head, from, { name: to }),
+    lines: doc.lines.map((l) => ({ ...l, style: l.style === from ? to : l.style, text: inTags(l.text), orig: l.orig === null ? null : inTags(l.orig) }))
+  }
+}
+
+/** The first free one: "Name", "Name 2", "Name 3". */
+export function freeName(name: string, taken: string[]): string {
+  let next = name
+  for (let i = 2; taken.includes(next); i++) next = `${name} ${i}`
+  return next
+}
+
+/** Kept for other episodes. The sizes are for a frame of this height. */
+export interface SavedStyle { /** The folder of the series. */ folder: string; height: number; style: Style }
+
+const SIZES = ['fontsize', 'outline', 'shadow', 'spacing', 'marginl', 'marginr', 'marginv']
+
+/** Fits the sizes to the frame. Replaces a style with the same name. */
+export function applySaved(head: string, { style, height }: SavedStyle): string {
+  const scale = playRes(head).height / height
+  const fitted = Object.fromEntries(Object.entries(style).map(([f, v]) =>
+    [f, SIZES.includes(f) && scale !== 1 && Number(v) ? String(Math.round(Number(v) * scale * 100) / 100) : v]))
+  return getStyles(head).some((s) => s.name === style.name) ? setStyle(head, style.name, fitted) : addStyle(head, fitted)
+}
+
+/** "&HAABBGGRR" or a decimal number. */
+const colorNumber = (color: string): number => (/^&H/i.test(color) ? parseInt(color.slice(2), 16) : Number(color)) >>> 0
+const hex = (n: number, length: number): string => n.toString(16).toUpperCase().padStart(length, '0')
+const swap = (n: number): number => ((n & 0xff) << 16) | (n & 0xff00) | ((n >> 16) & 0xff)
+
+/** "#rrggbb", without the transparency. */
+export const toHex = (color: string): string => `#${hex(swap(colorNumber(color)), 6)}`
+/** 1 = solid. In .ass, 0 is solid. */
+export const opacityOf = (color: string): number => 1 - (colorNumber(color) >>> 24) / 255
+/** Keeps the transparency. */
+export const withHex = (color: string, value: string): string =>
+  `&H${hex(colorNumber(color) >>> 24, 2)}${hex(swap(parseInt(value.slice(1), 16)), 6)}`
 
 /** Verbatim. */
 export function styleRows(head: string, names: Set<string>): string[] {

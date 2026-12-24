@@ -3,7 +3,9 @@ import type { Segment, Status } from '../../../shared/document'
 import { type Lane, layLanes } from '../../../shared/lanes'
 import { type Group, sameTiming } from '../../../shared/signs'
 import { isDrawing, visible } from '../../../shared/tags'
-import { editLines, editor, groupOf, groups, markSegment, MIN_LENGTH_MS, select, shiftLines } from '../state/editor'
+import {
+  editLines, editor, groupOf, groups, markSegment, MIN_LENGTH_MS, select, selectedLines, setSelection, shiftLines, toggleSelection
+} from '../state/editor'
 import { layout } from '../state/layout'
 import { fail } from '../state/notice'
 import { player } from '../state/player'
@@ -14,7 +16,9 @@ import { settings } from '../state/settings'
 type Part = 'start' | 'end' | 'body' | 'click'
 interface Span { start: number; end: number }
 interface Target { group?: Group; song?: Segment; part: Part }
-interface Drag extends Target, Span { x: number; moved: boolean }
+interface Drag extends Target, Span { x: number; moved: boolean; /** Move together. */ groups: Set<Group> }
+/** A selection frame. Starts at a time: it stays in place when the view scrolls. */
+interface Band { time: number; y: number; toX: number; toY: number; moved: boolean; /** For a click without a drag. */ group?: Group; ctrl: boolean; shift: boolean }
 
 const SONG_HEIGHT = 16
 /** Fits one row of text. More lanes than fit are scrolled. */
@@ -32,9 +36,18 @@ const MS_PER_PEAK = 10
 const SCALE = { min: 0.002, max: 1 }
 const COLORS: Record<Status, string> = { '': '110,118,135', ai: '79,140,255', doubt: '235,170,50', ok: '64,180,110' }
 
+/** The part of the view that can be empty at each end. */
+const MAX_EMPTY = 0.1
+
 /** Glides from "start" to "target". Does not follow the playback after the user moved it. */
 const scroll = { /** Pixels, for places with more lanes than fit. */ top: 0, start: 0, target: 0, isFree: false, lastTime: 0 }
-const jumpTo = (ms: number): void => { scroll.start = scroll.target = Math.max(0, ms); scroll.isFree = true }
+const duration = (): number => Math.max(project.get().video?.duration ?? 0, groups().reduce((end, g) => Math.max(end, g.end), 0))
+const lastStart = (span: number): number => Math.max(0, duration() - span + span * MAX_EMPTY)
+function jumpTo(ms: number, width: number): void {
+  const span = width / layout.get().waveScale
+  scroll.start = scroll.target = Math.min(lastStart(span), Math.max(-span * MAX_EMPTY, ms))
+  scroll.isFree = true
+}
 
 function moveView(width: number, isDragging: boolean): void {
   const now = player.time()
@@ -50,7 +63,7 @@ function moveView(width: number, isDragging: boolean): void {
   const isVisible = at >= 0 && at <= span
   if (!scroll.isFree && isMoving && (at < margin || at > span - margin)) {
     const place = !isVisible ? span / 2 : at < margin ? margin : span - margin
-    scroll.target = Math.max(0, now - place)
+    scroll.target = Math.min(lastStart(span), Math.max(0, now - place))
   }
   const rest = scroll.target - scroll.start
   // A far jump has nothing to show on the way.
@@ -89,7 +102,7 @@ const toMs = (x: number): number => scroll.start + x / layout.get().waveScale
 function drawPeaks(g: CanvasRenderingContext2D, peaks: Uint8Array, width: number, height: number): void {
   const middle = SONG_HEIGHT + (height - SONG_HEIGHT) / 2
   g.fillStyle = '#6b7488'
-  for (let x = 0; x < width; x++) {
+  for (let x = Math.max(0, Math.ceil(toX(0))); x < width; x++) {
     const from = Math.floor(toMs(x) / MS_PER_PEAK)
     const to = Math.max(from + 1, Math.floor(toMs(x + 1) / MS_PER_PEAK))
     let loudest = 0
@@ -107,11 +120,11 @@ function drawSong(g: CanvasRenderingContext2D, name: string, { start, end }: Spa
   if (toX(end) > 0) g.fillText(name, Math.max(4, toX(start) + 4), 11)
 }
 
-function drawGroup(g: CanvasRenderingContext2D, group: Group, span: Span, { top, height, hidden }: Place): void {
+function drawGroup(g: CanvasRenderingContext2D, group: Group, span: Span, { top, height, hidden }: Place, isTouched: boolean): void {
   const { active, selected } = editor.get()
   const [line] = group.lines
   const isActive = group.lines.some((l) => l.id === active)
-  const isSelected = group.lines.some((l) => selected.has(l.id))
+  const isSelected = isTouched || group.lines.some((l) => selected.has(l.id))
   const [a, b] = [toX(span.start), toX(span.end)]
   const edge = isActive ? 2 : 1
   // A gap between the lanes: boxes of one colour must not merge.
@@ -124,6 +137,11 @@ function drawGroup(g: CanvasRenderingContext2D, group: Group, span: Span, { top,
   g.fillStyle = `rgb(${COLORS[line.status]})`
   g.fillRect(a, top, edge, h)
   g.fillRect(b - edge, top, edge, h)
+  if (isSelected) {
+    g.strokeStyle = '#ffffffb0'
+    g.lineWidth = 1
+    g.strokeRect(a + 0.5, top + 0.5, Math.max(1, b - a - 1), h - 1)
+  }
   if (b - a < 30) return
   g.save()
   g.beginPath()
@@ -171,7 +189,17 @@ function drawOverview(canvas: HTMLCanvasElement, viewWidth: number, duration: nu
   g.fillRect(x(player.time()) - 1, 0, 2, height)
 }
 
-function draw(canvas: HTMLCanvasElement, peaks: Uint8Array | null, drag: Drag | null): void {
+function touched(band: Band, height: number): Group[] {
+  const [from, to] = [band.time, toMs(band.toX)].sort((a, b) => a - b)
+  const [top, bottom] = [band.y, band.toY].sort((a, b) => a - b)
+  return groups().filter((g) => {
+    if (g.lines[0].comment || g.end < from || g.start > to) return false
+    const place = placeOf(g, height)
+    return place.top <= bottom && place.top + place.height >= top
+  })
+}
+
+function draw(canvas: HTMLCanvasElement, peaks: Uint8Array | null, drag: Drag | null, band: Band | null): void {
   const { g, width, height } = prepare(canvas)
   g.font = '11px "Segoe UI"'
 
@@ -183,12 +211,14 @@ function draw(canvas: HTMLCanvasElement, peaks: Uint8Array | null, drag: Drag | 
   g.rect(0, SONG_HEIGHT, width, height)
   g.clip()
   let hidden = 0
+  const marked = new Set(band?.moved ? touched(band, height) : [])
+  const by = drag?.group ? drag.start - drag.group.start : 0
   for (const group of groups()) {
-    const span = drag?.group === group ? drag : group
+    const span = drag?.group === group ? drag : drag?.groups.has(group) ? { start: group.start + by, end: group.end + by } : group
     if (group.lines[0].comment || !isInView(span, width)) continue
     const place = placeOf(group, height)
     hidden = Math.max(hidden, place.hidden)
-    drawGroup(g, group, span, place)
+    drawGroup(g, group, span, place, marked.has(group))
   }
   if (hidden) {
     const room = height - SONG_HEIGHT
@@ -197,6 +227,18 @@ function draw(canvas: HTMLCanvasElement, peaks: Uint8Array | null, drag: Drag | 
     g.fillRect(width - 5, SONG_HEIGHT + (Math.min(scroll.top, hidden) / hidden) * (room - size), 4, size)
   }
   g.restore()
+  // Outside the episode.
+  g.fillStyle = '#0009'
+  g.fillRect(0, 0, toX(0), height)
+  g.fillRect(toX(duration()), 0, width, height)
+  if (band?.moved) {
+    const x = toX(band.time)
+    g.fillStyle = '#4f8cff33'
+    g.fillRect(x, band.y, band.toX - x, band.toY - band.y)
+    g.strokeStyle = '#4f8cff'
+    g.lineWidth = 1
+    g.strokeRect(x, band.y, band.toX - x, band.toY - band.y)
+  }
   g.fillStyle = '#ff5a5a'
   g.fillRect(toX(now), 0, 1.5, height)
 }
@@ -232,16 +274,38 @@ function targetAt(x: number, y: number, height: number): Target | null {
 
 function dragTo(drag: Drag, x: number): void {
   const from = (drag.group ?? drag.song)!
-  const by = Math.max(-from.start, Math.round((x - drag.x) / layout.get().waveScale))
+  const first = Math.min(from.start, ...[...drag.groups].map((g) => g.start))
+  const by = Math.max(drag.part === 'end' ? -from.end : -first, Math.round((x - drag.x) / layout.get().waveScale))
   if (drag.part === 'body') [drag.start, drag.end] = [from.start + by, from.end + by]
   else if (drag.part === 'start') drag.start = Math.min(from.end - MIN_LENGTH_MS, from.start + by)
   else drag.end = Math.max(from.start + MIN_LENGTH_MS, from.end + by)
 }
 
-function applyDrag({ group, song, part, start, end }: Drag): void {
+function applyDrag({ group, groups: moving, song, part, start, end }: Drag): void {
   if (song) markSegment(song.name, { start, end })
-  else if (group && part === 'body') shiftLines(group.lines, start - group.start)
+  else if (group && part === 'body') shiftLines([...moving].flatMap((g) => g.lines), start - group.start)
   else if (group) editLines(group.lines, (l) => ({ ...l, start, end }))
+}
+
+/** From the active group, in the order of time. */
+function selectUpTo(group: Group): void {
+  const { active } = editor.get()
+  const from = active === null ? undefined : groupOf(active)
+  if (!from) { select(group.lines); return }
+  const [a, b] = [from.start, group.start].sort((x, y) => x - y)
+  const range = groups().filter((g) => g === from || g === group || (!g.lines[0].comment && g.start >= a && g.start <= b))
+  setSelection(new Set(range.flatMap((g) => g.lines.map((l) => l.id))))
+}
+
+function applyBand(band: Band, height: number): void {
+  const { group, ctrl, shift } = band
+  if (band.moved) {
+    const lines = touched(band, height).flatMap((g) => g.lines)
+    if (ctrl || shift) setSelection(new Set([...editor.get().selected, ...lines.map((l) => l.id)]))
+    else select(lines)
+  } else if (group && ctrl) toggleSelection(group.lines)
+  else if (group && shift) selectUpTo(group)
+  else if (!ctrl && !shift) player.seek(toMs(band.toX))
 }
 
 export function Waveform() {
@@ -251,6 +315,7 @@ export function Waveform() {
   const peaks = useRef<Uint8Array | null>(null)
   const overview = useRef<HTMLCanvasElement>(null)
   const drag = useRef<Drag | null>(null)
+  const band = useRef<Band | null>(null)
   /** Where the middle button grabbed the view. */
   const pan = useRef<{ x: number; y: number; start: number; top: number } | null>(null)
 
@@ -276,8 +341,8 @@ export function Waveform() {
     let frame = 0
     const tick = (): void => {
       if (canvas.current) {
-        moveView(canvas.current.clientWidth, drag.current !== null || pan.current !== null)
-        draw(canvas.current, peaks.current, drag.current)
+        moveView(canvas.current.clientWidth, drag.current !== null || band.current !== null || pan.current !== null)
+        draw(canvas.current, peaks.current, drag.current, band.current)
         const { video: opened } = project.get()
         if (overview.current && opened) drawOverview(overview.current, canvas.current.clientWidth, opened.duration)
       }
@@ -294,7 +359,7 @@ export function Waveform() {
     if (!video || !canvas.current) return
     const box = e.currentTarget.getBoundingClientRect()
     const span = canvas.current.clientWidth / layout.get().waveScale
-    jumpTo(((e.clientX - box.left) / box.width) * video.duration - span / 2)
+    jumpTo(((e.clientX - box.left) / box.width) * video.duration - span / 2, canvas.current.clientWidth)
   }
 
   const pointOf = (e: React.PointerEvent | React.WheelEvent): { x: number; y: number } => {
@@ -303,16 +368,23 @@ export function Waveform() {
   }
   return (
     <div className="timeline">
-    <canvas ref={canvas} className="wave"
+    <canvas ref={canvas} className="wave" tabIndex={0}
+      onKeyDown={(e) => {
+        if (!e.ctrlKey || e.code !== 'KeyA') return
+        e.preventDefault()
+        setSelection(new Set(groups().filter((g) => !g.lines[0].comment).flatMap((g) => g.lines.map((l) => l.id))))
+      }}
       onWheel={(e) => {
         const { waveScale } = layout.get()
         if (e.shiftKey) { scrollLanes(scroll.top + (e.deltaY || e.deltaX) / 2, e.currentTarget); return }
-        if (!e.ctrlKey) { jumpTo(scroll.start + (e.deltaY || e.deltaX) / waveScale); return }
+        if (!e.ctrlKey) { jumpTo(scroll.start + (e.deltaY || e.deltaX) / waveScale, e.currentTarget.clientWidth); return }
         const { x } = pointOf(e)
         const under = toMs(x)
         const next = Math.min(SCALE.max, Math.max(SCALE.min, waveScale * (e.deltaY < 0 ? 1.25 : 0.8)))
         layout.set({ waveScale: next })
-        scroll.start = scroll.target = Math.max(0, under - x / next)
+        const { isFree } = scroll
+        jumpTo(under - x / next, e.currentTarget.clientWidth)
+        scroll.isFree = isFree
       }}
       onPointerDown={(e) => {
         const { x, y } = pointOf(e)
@@ -325,17 +397,29 @@ export function Waveform() {
         }
         if (e.button !== 0) return
         const target = targetAt(x, y, e.currentTarget.clientHeight)
-        if (!target) { player.seek(toMs(x)); return }
-        const { start, end } = (target.group ?? target.song)!
-        drag.current = { ...target, start, end, x, moved: false }
         e.currentTarget.setPointerCapture(e.pointerId)
-        if (target.group && !target.group.lines.some((l) => l.id === active)) select(target.group.lines)
+        if (!target || (target.group && (e.ctrlKey || e.shiftKey))) {
+          band.current = { time: toMs(x), y, toX: x, toY: y, moved: false, group: target?.group, ctrl: e.ctrlKey, shift: e.shiftKey }
+          return
+        }
+        const { group } = target
+        if (group && !group.lines.some((l) => editor.get().selected.has(l.id))) select(group.lines)
+        const moving = group && target.part === 'body' ? selectedLines().flatMap((l) => groupOf(l.id) ?? []) : []
+        const { start, end } = (group ?? target.song)!
+        drag.current = { ...target, start, end, x, moved: false, groups: new Set(moving) }
       }}
       onPointerMove={(e) => {
         const { x, y } = pointOf(e)
         if (pan.current) {
-          jumpTo(pan.current.start - (x - pan.current.x) / layout.get().waveScale)
+          jumpTo(pan.current.start - (x - pan.current.x) / layout.get().waveScale, e.currentTarget.clientWidth)
           scrollLanes(pan.current.top - (y - pan.current.y), e.currentTarget)
+          return
+        }
+        const b = band.current
+        if (b) {
+          b.moved ||= Math.hypot(x - toX(b.time), y - b.y) > MIN_DRAG
+          b.toX = x
+          b.toY = y
           return
         }
         const d = drag.current
@@ -350,10 +434,16 @@ export function Waveform() {
       }}
       onPointerUp={(e) => {
         if (pan.current) { pan.current = null; return }
+        const b = band.current
+        band.current = null
+        if (b) { applyBand(b, e.currentTarget.clientHeight); return }
         const d = drag.current
         drag.current = null
-        if (d?.moved) applyDrag(d)
-        else if (d) player.seek(toMs(pointOf(e).x))
+        if (d?.moved) { applyDrag(d); return }
+        if (!d) return
+        // A click on one of several selected boxes leaves only this one.
+        if (d.group && selectedLines().some((l) => groupOf(l.id) !== d.group)) select(d.group.lines)
+        player.seek(toMs(pointOf(e).x))
       }} />
     <canvas ref={overview} className="overview" data-tip="Уся серія. Перетягніть рамку, щоб змінити видиму частину."
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); moveOverview(e) }}

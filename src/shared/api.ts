@@ -2,6 +2,7 @@ import type { Fragment } from './fragment'
 import type { Term } from './glossary'
 import type { Chapter } from './segments'
 import type { Encoder, Settings } from './settings'
+import type { SavedStyle } from './styles'
 import type { TrackFile } from './tracks'
 
 export interface OpenedVideo {
@@ -30,6 +31,9 @@ export type ChatEvent =
 
 export interface Progress { label: string; percent: number | null; cancellable: boolean }
 export interface LibraryItem { file: string; fragment: Fragment }
+export interface Episode { path: string; /** The translation file. */ work: string; translated: boolean }
+/** saveDir and subsDir: '' = beside the video. */
+export interface Folder { path: string; saveDir: string; subsDir: string; episodes: Episode[] }
 export type FileKind = 'project' | 'video' | 'track'
 
 export interface Api {
@@ -40,7 +44,7 @@ export interface Api {
   resetSettings(): Promise<void>
   prompt(): Promise<string>
   savePrompt(text: string): Promise<void>
-  pickFolder(): Promise<string | null>
+  pickFolder(near?: string): Promise<string | null>
 
   startupFile(last: string | null): Promise<string | null>
   /** A file from a second start of the app. */
@@ -52,6 +56,13 @@ export interface Api {
   videoFor(assPath: string): Promise<string | null>
   /** null when the file does not exist. */
   readAss(path: string): Promise<string | null>
+  /** Where the translation of an opened file is. */
+  workPath(file: string, video: string | null): Promise<string>
+  folder(path: string): Promise<Folder>
+  /** Current "work" paths of untranslated episodes that already have a file in the new saveDir. */
+  finishedAt(path: string, saveDir: string): Promise<string[]>
+  /** A new saveDir also moves the existing translations. */
+  setFolder(path: string, patch: Partial<Pick<Folder, 'saveDir' | 'subsDir'>>): Promise<Folder>
   openTrack(path: string): Promise<TrackFile>
   makeProxy(path: string): Promise<string>
   peaks(path: string): Promise<Uint8Array>
@@ -72,6 +83,9 @@ export interface Api {
   saveFragment(f: Fragment): Promise<void>
   deleteFragment(file: string): Promise<void>
   openLibrary(): Promise<void>
+
+  savedStyles(): Promise<SavedStyle[]>
+  saveStyles(styles: SavedStyle[]): Promise<void>
 
   exportVideo(o: ExportOptions): Promise<string | null>
   cancelExport(): Promise<void>

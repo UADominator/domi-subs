@@ -5,7 +5,7 @@ import { hint } from '../state/commands'
 import { editor, redo, undo } from '../state/editor'
 import { layout } from '../state/layout'
 import { attempt, notice } from '../state/notice'
-import { fileName, open, project } from '../state/project'
+import { chooseFolder, fileName, open, project } from '../state/project'
 import { useSettings } from '../state/settings'
 import { Editor } from './Editor'
 import { ExportDialog } from './ExportDialog'
@@ -45,7 +45,9 @@ function OpenButtons() {
   return (
     <div className="joined">
       <button data-tip="Відкрити відео або .ass" onClick={choose}><FolderOpen size={16} />Відкрити</button>
-      <Menu icon={ChevronDown} label="Нещодавні файли">
+      <Menu icon={ChevronDown} label="Відкрити папку або нещодавній файл">
+        <MenuItem icon={FolderOpen} onClick={attempt(chooseFolder)}>Відкрити папку із серіями</MenuItem>
+        <hr />
         {recent.map((f) => <MenuItem key={f} icon={Clapperboard} onClick={attempt(() => open(f))}><span className="title">{fileName(f)}<small>{folder(f)}</small></span></MenuItem>)}
         {!recent.length && <p className="empty">Список порожній</p>}
       </Menu>

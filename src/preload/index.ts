@@ -38,6 +38,10 @@ const api: Api = {
   openVideo: call('openVideo'),
   videoFor: call('videoFor'),
   readAss: call('readAss'),
+  workPath: call('workPath'),
+  folder: call('folder'),
+  finishedAt: call('finishedAt'),
+  setFolder: call('setFolder'),
   openTrack: call('openTrack'),
   makeProxy: call('makeProxy'),
   peaks: call('peaks'),
@@ -58,6 +62,9 @@ const api: Api = {
   saveFragment: call('saveFragment'),
   deleteFragment: call('deleteFragment'),
   openLibrary: call('openLibrary'),
+
+  savedStyles: call('savedStyles'),
+  saveStyles: call('saveStyles'),
 
   exportVideo: call('exportVideo'),
   cancelExport: call('cancelExport'),

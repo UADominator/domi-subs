@@ -45,6 +45,7 @@ export function edit(change: (doc: Doc) => Doc, key = ''): void {
 /** The active line can be gone: the line at its place becomes active. */
 function restoreSelection(old: Doc): void {
   const { doc, active, selected } = editor.get()
+  if (active === null && old.lines.length) return
   const left = doc.lines.filter((l) => selected.has(l.id))
   if (left.some((l) => l.id === active)) { editor.set({ selected: new Set(left.map((l) => l.id)) }); return }
   const at = Math.max(0, old.lines.findIndex((l) => l.id === active))
@@ -111,6 +112,14 @@ export function setSelection(ids: Set<number>, active = editor.get().active): vo
   if (!ids.size) return
   const isIn = active !== null && ids.has(active)
   editor.set({ selected: ids, active: isIn ? active : editor.get().doc.lines.find((l) => ids.has(l.id))?.id ?? null })
+}
+
+export function toggleSelection(lines: Line[]): void {
+  const { active, selected } = editor.get()
+  const next = new Set(selected)
+  const add = !lines.every((l) => next.has(l.id))
+  lines.forEach((l) => (add ? next.add(l.id) : next.delete(l.id)))
+  setSelection(next, add ? lines[0].id : active)
 }
 
 export function setText(text: string): void {

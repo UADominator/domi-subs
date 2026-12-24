@@ -5,7 +5,7 @@ import { isDrawing, visible } from '../../../shared/tags'
 import { formatTime } from '../../../shared/time'
 import { type Track, textAt } from '../../../shared/tracks'
 import { COMMANDS, hint, replaceBar } from '../state/commands'
-import { countMatches, editor, replaceText, select, selectedLines, setSelection } from '../state/editor'
+import { countMatches, editor, replaceText, select, selectedLines, setSelection, toggleSelection } from '../state/editor'
 import { layout } from '../state/layout'
 import { attempt, notify } from '../state/notice'
 import { addTrack, project, toggleTrack, translateFrom } from '../state/project'
@@ -140,13 +140,10 @@ export function Table() {
   const click = (e: React.MouseEvent, row: Row): void => {
     box.current?.focus()
     if (e.ctrlKey) {
-      const next = new Set(selected)
-      const add = !row.lines.every((l) => next.has(l.id))
-      row.lines.forEach((l) => (add ? next.add(l.id) : next.delete(l.id)))
-      setSelection(next, add ? row.lines[0].id : active)
+      toggleSelection(row.lines)
     } else if (e.shiftKey) {
-      const from = Math.max(0, currentIndex(list))
       const to = list.indexOf(row)
+      const from = active === null ? to : Math.max(0, currentIndex(list))
       const range = list.slice(Math.min(from, to), Math.max(from, to) + 1).flatMap((r) => r.lines)
       setSelection(new Set(range.map((l: Line) => l.id)))
     } else select(row.lines, true)

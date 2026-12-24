@@ -10,7 +10,7 @@ import { IconButton, NumberInput } from './ui'
 const COMMAND_NAMES: Record<Command, string> = {
   play: 'Відтворити або призупинити', replay: 'Відтворити рядок', back: 'Перемотати назад', forward: 'Перемотати вперед', frameBack: 'Попередній кадр',
   frameForward: 'Наступний кадр', previous: 'Попередній рядок', next: 'Наступний рядок', previousHere: 'Попередній рядок від курсора', nextHere: 'Наступний рядок від курсора', approve: 'Готово, до наступного рядка', doubt: 'Позначити як сумнівний',
-  startHere: 'Почати рядок тут', endHere: 'Закінчити рядок тут', replace: 'Знайти й замінити', delete: 'Видалити рядки', undo: 'Скасувати', redo: 'Повторити', save: 'Зберегти'
+  startHere: 'Почати рядок тут', endHere: 'Закінчити рядок тут', replace: 'Знайти й замінити', delete: 'Видалити рядки', deselect: 'Зняти виділення', undo: 'Скасувати', redo: 'Повторити', save: 'Зберегти'
 }
 
 /** Saves at once. */
@@ -22,7 +22,7 @@ const Row = ({ label, note, children }: { label: string; note?: string; children
 )
 
 /** Reports on blur: half a word is never saved. */
-function TextInput({ value, onChange, rows }: { value: string; onChange: (v: string) => void; rows?: number }) {
+export function TextInput({ value, onChange, rows }: { value: string; onChange: (v: string) => void; rows?: number }) {
   const [draft, setDraft] = useState(value)
   useEffect(() => setDraft(value), [value])
   const props = { value: draft, onBlur: () => { if (draft !== value) onChange(draft) } }

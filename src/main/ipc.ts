@@ -9,6 +9,7 @@ import * as claude from './claude'
 import { cancelExport, exportVideo } from './export'
 import type { Settings } from '../shared/settings'
 import { type OnProgress, probe } from './ffmpeg'
+import { finishedAt, readFolder, setFolder, VIDEO, videoFor, workPath } from './folders'
 import * as media from './media'
 import { readBurned } from './ocr'
 import { serve } from './protocol'
@@ -18,7 +19,6 @@ import * as storage from './storage'
 import { findTracks, openTrack } from './tracks'
 import { sendToPage, window } from './window'
 
-const VIDEO = ['mkv', 'mp4', 'webm', 'avi', 'mov', 'm4v']
 const PICK: Record<FileKind, string[]> = { project: [...VIDEO, 'ass'], video: VIDEO, track: ['ass', 'ssa', 'srt', 'vtt', ...VIDEO] }
 
 async function withProgress<T>(label: string, cancellable: boolean, task: (onProgress: OnProgress) => Promise<T>): Promise<T> {
@@ -84,8 +84,8 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
   resetSettings: () => { resetSettings(); sendToPage('settings', settings()) },
   prompt: systemPrompt,
   savePrompt,
-  pickFolder: async () => {
-    const r = await dialog.showOpenDialog(window(), { properties: ['openDirectory'] })
+  pickFolder: async (near?: string) => {
+    const r = await dialog.showOpenDialog(window(), { defaultPath: near, properties: ['openDirectory'] })
     return r.canceled ? null : r.filePaths[0]
   },
   startupFile: (last: string | null) => {
@@ -100,11 +100,11 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
     return r.canceled ? null : r.filePaths[0]
   },
   openVideo,
-  videoFor: (ass: string) => {
-    const { workSuffix } = settings().files
-    const base = ass.endsWith(workSuffix) ? ass.slice(0, -workSuffix.length) : ass.slice(0, -extname(ass).length)
-    return VIDEO.map((x) => `${base}.${x}`).find((f) => existsSync(f)) ?? null
-  },
+  videoFor,
+  workPath,
+  folder: readFolder,
+  finishedAt,
+  setFolder,
   readAss: storage.readIfExists,
   openTrack,
   makeProxy: (path: string) => withProgress('Підготовка відео до перегляду', false, async (onProgress) =>
@@ -134,6 +134,9 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
   saveFragment: (f: Fragment) => storage.saveFragment(f),
   deleteFragment: storage.deleteFragment,
   openLibrary: storage.openLibrary,
+
+  savedStyles: storage.savedStyles,
+  saveStyles: storage.saveStyles,
 
   exportVideo: exportTo,
   cancelExport,

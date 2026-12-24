@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { app, shell } from 'electron'
 import { FRAGMENT_EXT, type Fragment, fragmentFile, parseFragment } from '../shared/fragment'
 import type { LibraryItem } from '../shared/api'
+import type { SavedStyle } from '../shared/styles'
 import { settings } from './settings'
 
 const DAY = 86_400_000
@@ -75,6 +76,15 @@ export async function saveProject(path: string, state: unknown): Promise<void> {
   await mkdir(inUserData('projects'), { recursive: true })
   await writeSafe(projectFile(path), JSON.stringify(state))
 }
+
+/** The chat, the position and the backups. What is already at the new place is kept under another name. */
+export const projectMoves = (from: string, to: string): [from: string, to: string][] =>
+  [[projectFile(from), projectFile(to)], [backupDir(from), backupDir(to)]].flatMap(([old, next]): [string, string][] =>
+    !existsSync(old) ? [] : existsSync(next) ? [[next, `${next}.${Date.now()}`], [old, next]] : [[old, next]])
+
+const stylesFile = (): string => inUserData('styles.json')
+export const savedStyles = async (): Promise<SavedStyle[]> => JSON.parse((await readIfExists(stylesFile())) ?? '[]')
+export const saveStyles = (styles: SavedStyle[]): Promise<void> => writeSafe(stylesFile(), JSON.stringify(styles, null, 2))
 
 const libraryDir = (): string => settings().files.libraryDir || inUserData('library')
 export const openLibrary = (): Promise<void> => openFolder(libraryDir())

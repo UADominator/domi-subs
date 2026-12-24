@@ -3,6 +3,8 @@
 A desktop editor for translating anime subtitles into Ukrainian, by Dominator.
 
 - Video preview with real `.ass` rendering, a line table and a timeline with the audio waveform.
+- A list of all episodes in a folder. Each folder remembers where its subtitles come from and where the translation goes.
+- A style editor with a preview. Changed styles are kept for other episodes.
 - Claude chat beside the editor, a glossary and a Ukrainian spellchecker.
 - Sign placement and animation, reusable fragments, text recognition from image subtitles and from the picture.
 - Export to a burned-in video, a video with a subtitle track, or a plain `.ass` file.
@@ -23,12 +25,12 @@ Start `start.bat`. The first start installs the dependencies and builds the app.
 | `npm run build` | Build into `out/` |
 | `npm run typecheck` | Check the types |
 | `npm test` | Run the unit tests |
-| `npm run package` | Build the single exe `dist/Domi subs.exe` |
+| `npm run package` | Build the single exe `dist/domi-subs.exe` |
 
 ## Install
 
-1. Start `Domi subs.exe` and choose a folder. The exe copies itself there, starts from there and deletes the first file.
-2. To update, replace `Domi subs.exe` in that folder with the new one.
+1. Start `domi-subs.exe` and choose a folder. The exe copies itself there, starts from there and deletes the first file.
+2. To update, replace `domi-subs.exe` in that folder with the new one.
 
 The folder holds the exe, the unpacked app (`app/`) and all your data (`data/`). To uninstall, use the Windows list of apps.
 
