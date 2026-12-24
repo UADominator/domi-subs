@@ -1,0 +1,77 @@
+{
+  "files": {
+    "workSuffix": ".uk.ass",
+    "glossary": "glossary.csv",
+    "libraryDir": "",
+    "autosaveDelayMs": 1000,
+    "backupsPerEpisode": 20,
+    "cacheDays": 14
+  },
+  "playback": {
+    "seekStepSeconds": 1,
+    "marginPercent": 10
+  },
+  "checks": {
+    "maxCharsPerSecond": 20
+  },
+  "source": {
+    "languages": ["eng", "en"],
+    "skipTitles": "sign|song"
+  },
+  "ocr": {
+    "languages": { "eng": "eng", "jpn": "jpn" }
+  },
+  "segments": {
+    "names": {
+      "Opening": "^\\s*(op\\b|opening)",
+      "Ending": "^\\s*(ed\\b|ending|credits)"
+    },
+    "songSeconds": 90,
+    "songToleranceSeconds": 2.5
+  },
+  "signs": {
+    "gapMs": 50,
+    "snapDistance": 20,
+    "tolerance": { "position": 1, "size": 1, "angle": 0.3, "color": 6, "other": 0.1 }
+  },
+  "preview": {
+    "proxyHeight": 720
+  },
+  "export": {
+    "nameSuffix": " [UKR]",
+    "trackLanguage": "ukr",
+    "trackTitle": "Українські",
+    "audioBitrate": "192k",
+    "encoder": "h264_nvenc",
+    "quality": 20
+  },
+  "claude": {
+    "model": "",
+    "prompts": [
+      { "label": "Перекласти серію", "text": "Переклади всю серію: усі рядки без перекладу. Спершу прочитай її та онови глосарій." },
+      { "label": "Вичитати виділене", "text": "Вичитай переклад виділених рядків: точність, природність, глосарій. Виправ помилки й коротко скажи, що змінено." }
+    ],
+    "translateSelected": "Переклади виділені рядки або запропонуй кращий переклад, якщо він уже є. Запиши результат."
+  },
+  "hotkeys": {
+    "save": ["Ctrl+S"],
+    "undo": ["Ctrl+Z"],
+    "redo": ["Ctrl+Y", "Ctrl+Shift+Z"],
+    "play": ["Ctrl+Space", "Space"],
+    "replay": ["F2"],
+    "startHere": ["F3"],
+    "endHere": ["F4"],
+    "approve": ["Ctrl+Enter"],
+    "doubt": ["Ctrl+Shift+Enter"],
+    "previous": ["Alt+Left", "Alt+Up", "Up"],
+    "next": ["Alt+Right", "Alt+Down", "Down"],
+    "previousHere": ["Shift+Left"],
+    "nextHere": ["Shift+Right"],
+    "back": ["Left"],
+    "forward": ["Right"],
+    "frameBack": ["Ctrl+Left"],
+    "frameForward": ["Ctrl+Right"],
+    "replace": ["Ctrl+H"],
+    "delete": ["Delete"]
+  }
+}

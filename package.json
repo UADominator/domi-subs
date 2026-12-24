@@ -1,0 +1,50 @@
+{
+  "name": "domi-subs",
+  "version": "1.0.0",
+  "description": "Subtitle translation editor",
+  "main": "out/main/index.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-vite build",
+    "dev": "electron-vite build && electron .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "package": "node scripts/package.mjs"
+  },
+  "keywords": [],
+  "author": "Dominator",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.358",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/jpn": "^1.0.0",
+    "dictionary-uk": "^4.0.0",
+    "hunspell-asm": "^4.0.2",
+    "jassub": "^2.5.39",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tesseract.js": "^7.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-vite": "^6.0.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "productName": "Domi subs",
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@github.com/UADominator/domi-subs.git"
+  }
+}

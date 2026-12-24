@@ -1,0 +1,25 @@
+# Dependencies and build output
+node_modules/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+
+# User data: settings, layouts, backups, cache
+/data/
+
+# Logs and temporary files
+*.log
+*.tmp
+
+# Secrets
+.env
+.env.*
+
+# Personal files
+CLAUDE.local.md
+.claude/settings.local.json
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store
