@@ -117,6 +117,7 @@ export function Table() {
   const settings = useSettings()
   const { open: replacing } = replaceBar.use()
   const box = useRef<HTMLDivElement>(null)
+  const activeChanged = useRef(false)
   const [scroll, setScroll] = useState(0)
   const [height, setHeight] = useState(0)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
@@ -129,13 +130,23 @@ export function Table() {
     observer.observe(box.current!)
     return () => observer.disconnect()
   }, [])
-  useEffect(() => {
+  const showActive = (): void => {
     const at = currentIndex(list) * ROW_HEIGHT
     const el = box.current
     if (!el || at < 0) return
     if (at < el.scrollTop) el.scrollTop = at
     else if (at + ROW_HEIGHT > el.scrollTop + el.clientHeight) el.scrollTop = at + ROW_HEIGHT - el.clientHeight
-  }, [active, filter])
+  }
+  useEffect(() => { activeChanged.current = true; showActive() }, [active, filter])
+  // The table is lower after full screen. Without a new active row, the scroll of the user stays.
+  useEffect(() => {
+    const onChange = (): void => {
+      if (document.fullscreenElement) activeChanged.current = false
+      else if (activeChanged.current) showActive()
+    }
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
+  }, [list])
 
   const click = (e: React.MouseEvent, row: Row): void => {
     box.current?.focus()

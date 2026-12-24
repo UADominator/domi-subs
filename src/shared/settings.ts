@@ -3,7 +3,7 @@ import { z } from 'zod'
 const hotkey = z.array(z.string())
 export const COMMANDS = [
   'save', 'undo', 'redo', 'play', 'replay', 'startHere', 'endHere', 'approve', 'doubt', 'previous', 'next', 'previousHere', 'nextHere',
-  'back', 'forward', 'frameBack', 'frameForward', 'replace', 'delete', 'deselect'
+  'back', 'forward', 'frameBack', 'frameForward', 'replace', 'delete', 'deselect', 'fullscreen'
 ] as const
 export type Command = (typeof COMMANDS)[number]
 export const ENCODERS = ['h264_nvenc', 'libx264', 'hevc_nvenc'] as const

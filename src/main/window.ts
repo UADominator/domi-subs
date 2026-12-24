@@ -29,6 +29,8 @@ function readPlace(): Place | null {
 
 /** The page saves its work first. When that fails, the user decides. */
 async function saveThenClose(): Promise<void> {
+  // In full screen, a maximized window reports the wrong place.
+  if (win.isFullScreen()) win.setFullScreen(false)
   try {
     writeFileSync(placeFile(), JSON.stringify({ bounds: win.getNormalBounds(), maximized: win.isMaximized() }))
   } catch (e) {

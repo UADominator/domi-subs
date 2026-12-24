@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import JASSUB from 'jassub'
 import fallbackFont from 'jassub/dist/default.woff2?url'
-import { Captions, Eye, FolderOpen, Pause, Play, Repeat, SkipBack, SkipForward, StepBack, StepForward, TextSelect, Volume2, VolumeX } from 'lucide-react'
+import { Captions, Eye, FolderOpen, Maximize, Minimize, Pause, Play, Repeat, SkipBack, SkipForward, StepBack, StepForward, TextSelect, Volume2, VolumeX } from 'lucide-react'
 import { type Doc, parseAss, serializeAss } from '../../../shared/document'
 import { formatTime } from '../../../shared/time'
 import { originalPictures } from '../../../shared/tracks'
@@ -20,6 +20,8 @@ import { IconButton, Menu, MenuItem } from './ui'
 const REDRAW_DELAY_MS = 120
 /** A Windows font loads after the first drawing, and a paused video does not draw again by itself. */
 const FONT_DELAY_MS = 600
+/** In full screen, the buttons and the pointer hide when the mouse rests. */
+const HIDE_DELAY_MS = 2500
 const MODES: Record<PlayMode, string> = { free: 'Продовжити', stop: 'Зупинити', loop: 'Повторювати' }
 
 const subtitles = (doc: Doc, original: boolean): string =>
@@ -145,10 +147,35 @@ function PlayModeMenu() {
   )
 }
 
+function useFullscreen(): { isFull: boolean; isIdle: boolean } {
+  const [isFull, setFull] = useState(false)
+  const [isIdle, setIdle] = useState(false)
+  useEffect(() => {
+    const onChange = (): void => setFull(document.fullscreenElement !== null)
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
+  }, [])
+  useEffect(() => {
+    if (!isFull) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const wake = (): void => {
+      setIdle(false)
+      clearTimeout(timer)
+      timer = setTimeout(() => setIdle(true), HIDE_DELAY_MS)
+    }
+    wake()
+    window.addEventListener('pointermove', wake)
+    window.addEventListener('click', wake)
+    return () => { clearTimeout(timer); window.removeEventListener('pointermove', wake); window.removeEventListener('click', wake); setIdle(false) }
+  }, [isFull])
+  return { isFull, isIdle }
+}
+
 export function Video() {
   const { video, tracks } = project.use()
   const { doc } = editor.use()
   const { volume, muted, tab } = layout.use()
+  const { isFull, isIdle } = useFullscreen()
   const el = useRef<HTMLVideoElement>(null)
   const [url, setUrl] = useState<string | null>(null)
   const [original, setOriginal] = useState(false)
@@ -200,12 +227,13 @@ export function Video() {
     else notify(found.text ? `Додано: ${found.text.replaceAll('\\N', ' ')}` : 'Текст не розпізнано. Додано рядок лише з таймінгом.')
   }
   return (
-    <div className="video">
+    <div className={`video ${isIdle ? 'idle' : ''}`}>
       <div className={`screen ${catching ? 'catching' : ''}`}>
-        <video ref={el} src={url ?? undefined} preload="auto" onClick={(e) => { if (catching) catchAt(e.clientX, e.clientY).catch(fail); else player.toggle() }} onLoadedMetadata={onReady}
+        <video ref={el} src={url ?? undefined} preload="auto" onClick={(e) => { if (catching) catchAt(e.clientX, e.clientY).catch(fail); else player.toggle() }}
+          onDoubleClick={() => { if (!catching) COMMANDS.fullscreen() }} onLoadedMetadata={onReady}
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => { if (url) playCopy() }} />
         {pictures.length > 0 && <PictureSubtitles pictures={pictures} />}
-        {tab === 'signs' && !catching && !overlay && <SignOverlay />}
+        {tab === 'signs' && !catching && !overlay && !isFull && <SignOverlay />}
       </div>
       <div className="bar">
         <IconButton icon={SkipBack} label={hint('Попередній рядок', 'previous')} onClick={COMMANDS.previous} />
@@ -222,6 +250,7 @@ export function Video() {
         <IconButton icon={muted ? VolumeX : Volume2} label={muted ? 'Увімкнути звук' : 'Вимкнути звук'} onClick={() => layout.set({ muted: !muted })} />
         <input type="range" className="volume" min={0} max={1} step={0.02} value={muted ? 0 : volume} aria-label="Гучність" data-tip="Гучність"
           onChange={(e) => layout.set({ volume: Number(e.target.value), muted: false })} />
+        <IconButton icon={isFull ? Minimize : Maximize} label={hint(isFull ? 'Вийти з повного екрана' : 'На весь екран', 'fullscreen')} onClick={COMMANDS.fullscreen} />
       </div>
     </div>
   )

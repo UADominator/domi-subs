@@ -27,7 +27,7 @@ function pasteInto(text: string, keepTime: boolean): void {
 
 function onPaste(e: ClipboardEvent): void {
   const text = e.clipboardData?.getData('text/plain') ?? ''
-  if (isTyping() || !text.startsWith('{')) return
+  if (isTyping() || document.fullscreenElement || !text.startsWith('{')) return
   e.preventDefault()
   attempt(() => pasteInto(text, shiftHeld))()
 }
@@ -56,6 +56,8 @@ export function startSession(): void {
   startStyles()
   setInterval(() => { if (project.get().saving === 'saved' && !chat.get().busy) save().catch(fail) }, SESSION_SAVE_MS)
   window.api.onClose(async () => {
+    // The window already left full screen, but the page did not. The user can still cancel the close.
+    if (document.fullscreenElement) document.exitFullscreen().catch(fail)
     // An open field saves its text on blur.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     const failed = (await Promise.allSettled([save(), flushStyles()])).find((r) => r.status === 'rejected')

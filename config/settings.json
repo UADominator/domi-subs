@@ -73,6 +73,7 @@
     "frameForward": ["Ctrl+Right"],
     "replace": ["Ctrl+H"],
     "delete": ["Delete"],
-    "deselect": ["Ctrl+D"]
+    "deselect": ["Ctrl+D"],
+    "fullscreen": ["F11", "F"]
   }
 }

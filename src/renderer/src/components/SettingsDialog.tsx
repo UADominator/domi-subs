@@ -8,7 +8,7 @@ import { ENCODER_NAMES } from './ExportDialog'
 import { IconButton, NumberInput } from './ui'
 
 const COMMAND_NAMES: Record<Command, string> = {
-  play: 'Відтворити або призупинити', replay: 'Відтворити рядок', back: 'Перемотати назад', forward: 'Перемотати вперед', frameBack: 'Попередній кадр',
+  play: 'Відтворити або призупинити', replay: 'Відтворити рядок', fullscreen: 'Відео на весь екран', back: 'Перемотати назад', forward: 'Перемотати вперед', frameBack: 'Попередній кадр',
   frameForward: 'Наступний кадр', previous: 'Попередній рядок', next: 'Наступний рядок', previousHere: 'Попередній рядок від курсора', nextHere: 'Наступний рядок від курсора', approve: 'Готово, до наступного рядка', doubt: 'Позначити як сумнівний',
   startHere: 'Почати рядок тут', endHere: 'Закінчити рядок тут', replace: 'Знайти й замінити', delete: 'Видалити рядки', deselect: 'Зняти виділення', undo: 'Скасувати', redo: 'Повторити', save: 'Зберегти'
 }

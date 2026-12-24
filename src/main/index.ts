@@ -9,7 +9,7 @@ import * as spell from './spell'
 import { cleanCache } from './storage'
 import { createWindow, sendToPage, window } from './window'
 
-const ALLOWED = ['local-fonts', 'clipboard-sanitized-write', 'clipboard-read']
+const ALLOWED = ['fullscreen', 'local-fonts', 'clipboard-sanitized-write', 'clipboard-read']
 
 /** The settings files can be edited in another program: coming back to the window applies the changes. */
 function reloadSettings(): void {

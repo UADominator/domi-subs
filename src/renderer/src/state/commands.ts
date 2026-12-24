@@ -37,6 +37,14 @@ function approve(): void {
   if (next) select(next.lines, true)
 }
 
+/** The whole page is in full screen, and the styles leave only the video: tooltips and menus still work. */
+const toggleFullscreen = attempt(async () => {
+  if (document.fullscreenElement) { await document.exitFullscreen(); return }
+  // Else the space bar would type into a field that nobody sees.
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  await document.documentElement.requestFullscreen()
+})
+
 export const COMMANDS: Record<Command, () => void> = {
   save: attempt(save),
   undo,
@@ -63,7 +71,8 @@ export const COMMANDS: Record<Command, () => void> = {
   frameForward: () => player.step(1),
   replace: () => replaceBar.set({ open: !replaceBar.get().open }),
   delete: deleteSelected,
-  deselect: () => select([])
+  deselect: () => select([]),
+  fullscreen: toggleFullscreen
 }
 
 /** "Готово (Ctrl+Enter)" for a tooltip. */
@@ -83,6 +92,11 @@ const hasOwnUndo = (t: EventTarget | null): boolean =>
 /** These have another meaning inside a text field. */
 const NOT_WHILE_TYPING = new Set<Command>(['frameBack', 'frameForward', 'delete'])
 
+/** The others change lines that are not visible in full screen. */
+const IN_FULLSCREEN = new Set<Command>([
+  'fullscreen', 'play', 'replay', 'back', 'forward', 'frameBack', 'frameForward', 'previous', 'next', 'previousHere', 'nextHere', 'save'
+])
+
 /** For the menu. The keys use the copy and paste events of the browser instead. */
 export const copyLines = attempt(async () => { await navigator.clipboard.writeText(copySelected()); notify('Рядки скопійовано') })
 export const pasteLines = attempt(async () => pasteText(await navigator.clipboard.readText(), false))
@@ -97,12 +111,19 @@ export function releaseFocus(e: MouseEvent): void {
 export function handleKey(e: KeyboardEvent): void {
   const name = keyName(e)
   if (!name || document.querySelector('[role=dialog]')) return
+  if (name === 'Escape' && document.fullscreenElement) {
+    e.preventDefault()
+    COMMANDS.fullscreen()
+    return
+  }
   const command = (Object.keys(COMMANDS) as Command[]).find((c) => settings().hotkeys[c].includes(name))
   if (!command) return
   if (isTextField(e.target) && (!hasModifier(e) || NOT_WHILE_TYPING.has(command))) return
   if ((command === 'undo' || command === 'redo') && hasOwnUndo(e.target)) return
   // These two keys press the focused button.
   if (e.target instanceof HTMLButtonElement && ['Space', 'Enter'].includes(name)) return
+  // Also for a blocked command: the undo of the browser changes a field without the focus.
   e.preventDefault()
+  if (document.fullscreenElement && !IN_FULLSCREEN.has(command)) return
   COMMANDS[command]()
 }
