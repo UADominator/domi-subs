@@ -15,7 +15,7 @@ import {
   setOriginal, setText, shiftLines, targetLines
 } from '../state/editor'
 import { hasModifier, keyName } from '../state/keys'
-import { layout } from '../state/layout'
+import { openTab } from '../state/layout'
 import { fail } from '../state/notice'
 import { project } from '../state/project'
 import { issuesOf } from '../state/rows'
@@ -89,7 +89,12 @@ export function Editor() {
   const { checks, agent } = useSettings()
   const [raw, setRaw] = useState(false)
   const line = activeLine()
-  if (!line) return <div className="editor empty">{path ? (doc.lines.length ? 'Виберіть рядок у таблиці або на таймлайні' : 'Рядків немає') : 'Перетягніть сюди відео або файл .ass'}</div>
+  if (!line) return (
+    <div className="editor empty">
+      {path ? (doc.lines.length ? 'Виберіть рядок у таблиці або на таймлайні' : 'Рядків немає') : 'Перетягніть сюди відео або файл .ass'}
+      {path && <button onClick={addLine}><Plus size={16} />Новий рядок</button>}
+    </div>
+  )
 
   const lines = targetLines()
   const isArt = isDrawing(line.orig ?? line.text)
@@ -111,12 +116,12 @@ export function Editor() {
         </select>
         <span className="space" />
         {lines.length > 1 ? <small>Однакових: {lines.length}</small>
-          : <small className={speed > checks.maxCharsPerSecond ? 'bad' : ''} data-tip="Швидкість читання">{Math.round(speed)} зн/с</small>}
+          : !isArt && <small className={speed > checks.maxCharsPerSecond ? 'bad' : ''} data-tip="Швидкість читання">{Math.round(speed)} зн/с</small>}
       </div>
       {picture && <img className="picture" src={picture.url} alt="Оригінал із відео" data-tip="Текст розпізнано з цього зображення" />}
       {line.orig !== null && <Original key={line.id} text={isArt ? 'Малюнок' : raw ? line.orig : plainOriginal(line)} disabled={isArt || raw} onChange={(text) => setOriginal(lines, text)} />}
       {references.map((r) => <div key={r.label} className="original reference"><small>{r.label}</small>{r.text}</div>)}
-      <textarea data-document aria-label="Переклад" onMouseDown={selectFromEnd} placeholder="Переклад" disabled={isArt} value={raw ? line.text : plainText(line)}
+      <textarea data-document aria-label="Переклад" onMouseDown={selectFromEnd} placeholder="Переклад" disabled={isArt && !raw} value={raw ? line.text : plainText(line)}
         onChange={(e) => { if (raw) editLines([line], (l) => ({ ...l, text: e.target.value }), `raw${line.id}`); else setText(e.target.value) }} />
       <div className="chips">
         {line.orig && terms.filter((t) => termInOriginal(t, line.orig!)).map((t) => <span key={t.en} className="chip" data-tip={t.note}>{t.en} → {t.uk}</span>)}
@@ -127,7 +132,7 @@ export function Editor() {
       <div className="bar">
         <button className="primary" data-tip={hint('Готово, до наступного рядка', 'approve')} onClick={COMMANDS.approve}><Check size={16} />Готово</button>
         <button data-tip={hint('Позначити як сумнівний', 'doubt')} onClick={COMMANDS.doubt}><CircleHelp size={16} />Сумнівно</button>
-        <button disabled={busy} data-tip="Перекласти за допомогою ШІ" onClick={() => { layout.set({ tab: 'chat' }); sendMessage(settings().claude.translateSelected) }}><Sparkles size={16} />{AGENT_NAMES[agent.kind]}</button>
+        <button disabled={busy} data-tip="Перекласти за допомогою ШІ" onClick={() => { openTab('chat'); sendMessage(settings().claude.translateSelected) }}><Sparkles size={16} />{AGENT_NAMES[agent.kind]}</button>
         <span className="space" />
         {selected.size > lines.length && <small>Виділено: {selected.size}</small>}
         <MoreMenu raw={raw} toggleRaw={() => setRaw(!raw)} />

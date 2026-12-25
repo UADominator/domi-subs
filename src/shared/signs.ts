@@ -41,7 +41,7 @@ export const editTags = (l: Line, change: (tags: Tag[]) => Tag[]): Line => withP
 export const tagsOf = (l: Line): Tag[] => readTags(prefixOf(l))
 
 /** Of equal tags the last one works. */
-function setTag(tags: Tag[], name: string, value: string | null): Tag[] {
+export function setTag(tags: Tag[], name: string, value: string | null): Tag[] {
   if (value === null) return tags.filter((t) => t.name !== name)
   const at = tags.findLastIndex((t) => t.name === name)
   if (at >= 0) return tags.flatMap((t, i) => (i === at ? [{ name, value }] : t.name === name ? [] : [t]))

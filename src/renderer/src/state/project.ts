@@ -6,7 +6,7 @@ import { visible } from '../../../shared/tags'
 import { readTrack, type Track } from '../../../shared/tracks'
 import { chat, type ChatState, endChat } from './chat'
 import { edit, editor, loadDoc, select } from './editor'
-import { layout } from './layout'
+import { layout, openTab } from './layout'
 import { fail, notify } from './notice'
 import { player } from './player'
 import { settings } from './settings'
@@ -206,7 +206,9 @@ async function load(file: string, opening: number): Promise<boolean> {
 
 export async function chooseFolder(): Promise<void> {
   const folder = await window.api.pickFolder(layout.get().folder ?? undefined)
-  if (folder) layout.set({ folder, tab: 'episodes' })
+  if (!folder) return
+  layout.set({ folder })
+  openTab('episodes')
 }
 
 /** The disk ignores the case of names. */

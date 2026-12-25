@@ -1,8 +1,8 @@
+import { type Block, checkedBlocks, oneBlock, type Tab, withOpenTab } from './sides'
 import { createStore } from './store'
 
 /** free = play on, stop = pause at the end of the line, loop = repeat the line. */
 export type PlayMode = 'free' | 'stop' | 'loop'
-export type Tab = 'episodes' | 'chat' | 'glossary' | 'fragments' | 'signs' | 'styles'
 
 /** Kept between launches. */
 export interface Layout {
@@ -11,7 +11,8 @@ export interface Layout {
   top: number
   wave: number
   video: number
-  tab: Tab
+  /** The side panel, from top to bottom. */
+  blocks: Block[]
   volume: number
   muted: boolean
   /** Pixels per millisecond. */
@@ -32,13 +33,19 @@ export interface Layout {
 
 const KEY = 'layout'
 const INITIAL: Layout = {
-  side: 380, top: 46, wave: 110, video: 58, tab: 'chat', volume: 1, muted: false, waveScale: 0.1, grouped: true,
+  side: 380, top: 46, wave: 110, video: 58, blocks: oneBlock('chat'), volume: 1, muted: false, waveScale: 0.1, grouped: true,
   playMode: 'free', follow: true, lastFile: null, folder: null, autoSaveStyles: true, recent: []
 }
 
 function read(): Partial<Layout> {
-  try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') } catch { return {} }
+  try {
+    // "tab" is from the time of one block.
+    const { tab, ...stored } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Layout> & { tab?: Tab }
+    return { ...stored, blocks: checkedBlocks(stored.blocks, tab ?? 'chat') }
+  } catch { return {} }
 }
 
 export const layout = createStore<Layout>({ ...INITIAL, ...read() })
+export const openTab = (tab: Tab): void => layout.set({ blocks: withOpenTab(layout.get().blocks, tab) })
+export const isTabOpen = (blocks: Block[], tab: Tab): boolean => blocks.some((b) => b.tab === tab)
 layout.subscribe(() => localStorage.setItem(KEY, JSON.stringify(layout.get())))
