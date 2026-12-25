@@ -6,7 +6,7 @@ export const COMMANDS = [
   'back', 'forward', 'frameBack', 'frameForward', 'replace', 'delete', 'deselect', 'fullscreen', 'loop', 'stop', 'follow'
 ] as const
 export type Command = (typeof COMMANDS)[number]
-export const ENCODERS = ['h264_nvenc', 'libx264', 'hevc_nvenc'] as const
+export const ENCODERS = ['h264_nvenc', 'libx264', 'hevc_nvenc', 'libx265'] as const
 export type Encoder = (typeof ENCODERS)[number]
 /** All except Claude use the Agent Client Protocol. */
 export const AGENTS = ['claude', 'codex', 'antigravity', 'opencode', 'custom'] as const

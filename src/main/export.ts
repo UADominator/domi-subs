@@ -12,7 +12,9 @@ const NVENC = ['-preset', 'p6', '-rc', 'vbr', '-b:v', '0']
 const ENCODER_ARGS: Record<Encoder, (quality: string) => string[]> = {
   h264_nvenc: (q) => ['-c:v', 'h264_nvenc', ...NVENC, '-cq', q, '-pix_fmt', 'yuv420p'],
   hevc_nvenc: (q) => ['-c:v', 'hevc_nvenc', ...NVENC, '-cq', q, '-pix_fmt', 'p010le', '-tag:v', 'hvc1'],
-  libx264: (q) => ['-c:v', 'libx264', '-preset', 'medium', '-crf', q, '-pix_fmt', 'yuv420p']
+  libx264: (q) => ['-c:v', 'libx264', '-preset', 'medium', '-crf', q, '-pix_fmt', 'yuv420p'],
+  // x265 has its own log: without the parameter it hides the error text of ffmpeg.
+  libx265: (q) => ['-c:v', 'libx265', '-preset', 'medium', '-crf', q, '-pix_fmt', 'yuv420p10le', '-tag:v', 'hvc1', '-x265-params', 'log-level=error']
 }
 
 let job: ChildProcess | null = null

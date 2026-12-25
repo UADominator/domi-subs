@@ -41,7 +41,7 @@ function ClipDialog({ start, end, duration, close }: { start: number; end: numbe
     const out = await window.api.exportClip({
       video: project.get().video!.path, ass: withSubtitles ? serializeAss(editor.get().doc, true) : null, start, end, vertical, quality,
       // Many messengers and browsers do not play HEVC.
-      encoder: encoder === 'hevc_nvenc' ? 'h264_nvenc' : encoder
+      encoder: encoder === 'hevc_nvenc' ? 'h264_nvenc' : encoder === 'libx265' ? 'libx264' : encoder
     })
     if (out) notify(`Кліп збережено: ${out}`)
   })

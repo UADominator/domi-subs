@@ -29,9 +29,9 @@ Download the file for your distribution from the [latest release](https://github
 | Arch | `.pkg.tar.zst` | `sudo pacman -U ./<file>.pkg.tar.zst` |
 | Any other | `.AppImage` | `chmod +x <file>.AppImage`, then run it |
 
-The packages install `ffmpeg` too. For the AppImage, install `ffmpeg` yourself. The default `ffmpeg` of Fedora and openSUSE can lack the `libx264` encoder. In that case, install the full version from RPM Fusion or Packman.
+The packages install `ffmpeg` too. For the AppImage, install `ffmpeg` yourself. The default `ffmpeg` of Fedora and openSUSE can lack the `libx264` and `libx265` encoders. In that case, install the full version from RPM Fusion or Packman.
 
-Export uses the NVIDIA encoder by default. Without an NVIDIA card, select `libx264` in the settings.
+Export uses the NVIDIA encoder by default. Without an NVIDIA card, select `libx264` or `libx265` in the settings.
 
 To update, select "Перевірити оновлення" in the "⋯" menu. The AppImage replaces itself with the new version. For a package, the app opens the download page, and you install the new file the same way. To uninstall, remove the `domi-subs` package or delete the AppImage.
 

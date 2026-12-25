@@ -1,4 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process'
+import { open } from 'node:fs/promises'
+import type { SourceQuality } from '../shared/api'
 import type { Chapter } from '../shared/segments'
 
 export type OnProgress = (percent: number) => void
@@ -10,10 +12,13 @@ export interface Stream {
   avg_frame_rate?: string
   width?: number
   height?: number
+  pix_fmt?: string
+  bit_rate?: string
   tags?: Record<string, string>
   disposition?: Record<string, number>
 }
-export interface Probe { duration: number; fps: number; chapters: Chapter[]; streams: Stream[] }
+/** "bitrate" is for the whole file, in bits per second. */
+export interface Probe { isFromMkvmerge: boolean; duration: number; size: number; bitrate: number; fps: number; chapters: Chapter[]; streams: Stream[] }
 
 interface RunOptions { cwd?: string; duration?: number; onProgress?: OnProgress; onStart?: (p: ChildProcess) => void }
 
@@ -37,6 +42,15 @@ function run(command: string, args: string[], { cwd, duration, onProgress, onSta
 export const ffmpeg = (args: string[], options?: RunOptions): Promise<Buffer> =>
   run('ffmpeg', ['-v', 'error', '-y', ...(options?.onProgress ? ['-progress', 'pipe:1'] : []), ...args], options)
 
+/** ffprobe cannot tell this: mkvmerge keeps the ENCODER tag of ffmpeg, and that tag hides the name of the muxer in the header. */
+async function isFromMkvmerge(path: string): Promise<boolean> {
+  const file = await open(path)
+  try {
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(65536), 0, 65536, 0)
+    return buffer.subarray(0, bytesRead).includes('libmatroska')
+  } finally { await file.close() }
+}
+
 export async function probe(path: string): Promise<Probe> {
   const raw = await run('ffprobe', ['-v', 'error', '-show_format', '-show_streams', '-show_chapters', '-of', 'json', path])
   const json = JSON.parse(raw.toString())
@@ -44,7 +58,10 @@ export async function probe(path: string): Promise<Probe> {
   const [a, b] = (findVideo(streams)?.avg_frame_rate ?? '').split('/').map(Number)
   return {
     streams,
+    isFromMkvmerge: await isFromMkvmerge(path),
     duration: Number(json.format.duration) * 1000,
+    size: Number(json.format.size),
+    bitrate: Number(json.format.bit_rate),
     fps: a && b ? a / b : 24000 / 1001,
     chapters: (json.chapters ?? []).map((c: { start_time: string; end_time: string; tags?: { title?: string } }) => ({
       title: c.tags?.title ?? '', start: Number(c.start_time) * 1000, end: Number(c.end_time) * 1000
@@ -59,4 +76,17 @@ export function videoStream(p: Probe): Stream {
   const v = findVideo(p.streams)
   if (!v) throw new Error('У файлі немає відеодоріжки')
   return v
+}
+
+export function sourceQuality(p: Probe): SourceQuality {
+  const v = videoStream(p)
+  // Matroska has the bitrate only in the tags of mkvmerge, and some files do not have it at all.
+  // ffmpeg copies these tags from the source when it encodes, and then they are wrong. It adds ENCODER to such a stream.
+  // mkvmerge keeps ENCODER but writes new bitrate tags.
+  const tags = !p.isFromMkvmerge && v.tags?.ENCODER?.startsWith('Lavc') ? undefined : v.tags
+  const own = Number(v.bit_rate ?? tags?.BPS ?? tags?.['BPS-eng'])
+  return {
+    codec: v.codec_name ?? '', width: v.width ?? 0, height: v.height ?? 0, bits: Number(/p(10|12)[lb]e$/.exec(v.pix_fmt ?? '')?.[1] ?? 8),
+    bitrate: own || p.bitrate, isWholeFile: !own, size: p.size
+  }
 }

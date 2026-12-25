@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ExportOptions } from '../../../shared/api'
+import type { ExportOptions, SourceQuality } from '../../../shared/api'
 import { serializeAss } from '../../../shared/document'
 import { type Encoder, ENCODERS } from '../../../shared/settings'
 import { editor } from '../state/editor'
@@ -14,7 +14,16 @@ const MODES = {
   ass: { title: 'Лише субтитри', note: 'ASS, без тексту оригіналу' }
 }
 export const ENCODER_NAMES: Record<Encoder, string> = {
-  h264_nvenc: 'H.264, швидко', libx264: 'H.264, краща якість', hevc_nvenc: 'HEVC, менший файл'
+  h264_nvenc: 'H.264, швидко', libx264: 'H.264, краща якість', hevc_nvenc: 'HEVC, менший файл', libx265: 'HEVC (x265), повільно'
+}
+const CODEC_NAMES: Record<string, string> = { h264: 'H.264', hevc: 'HEVC', av1: 'AV1', vp9: 'VP9' }
+
+function describe(q: SourceQuality): string {
+  const number = (n: number): string => n.toLocaleString('uk', { maximumFractionDigits: 1 })
+  return [
+    `${CODEC_NAMES[q.codec] ?? q.codec} ${q.bits} біт`, `${q.width}×${q.height}`,
+    `${number(q.bitrate / 1e6)} Мбіт/с${q.isWholeFile ? ' разом зі звуком' : ''}`, `${number(q.size / 2 ** 20)} МБ`
+  ].join(', ')
 }
 
 export function ExportDialog({ close }: { close: () => void }) {
@@ -46,6 +55,7 @@ export function ExportDialog({ close }: { close: () => void }) {
             <span>{MODES[m].title}<small>{MODES[m].note}</small></span>
           </label>
         ))}
+        {mode === 'burn' && video && <small>Оригінал: {describe(video.quality)}</small>}
         {mode === 'burn' && <div className="fields">
           <label>Кодек
             <select value={encoder} onChange={(e) => setEncoder(e.target.value as Encoder)}>

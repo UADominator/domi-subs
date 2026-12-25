@@ -5,8 +5,14 @@ import type { Encoder, Settings } from './settings'
 import type { SavedStyle } from './styles'
 import type { TrackFile } from './tracks'
 
+/** isWholeFile = the bitrate also includes the sound, because the file does not give it for the picture. */
+export interface SourceQuality {
+  codec: string; width: number; height: number; bits: number; bitrate: number; isWholeFile: boolean; size: number
+}
+
 export interface OpenedVideo {
   path: string
+  quality: SourceQuality
   duration: number
   fps: number
   chapters: Chapter[]
@@ -41,7 +47,8 @@ export interface FrameOptions {
   picture: { url: string; x: number; y: number; width: number; height: number } | null
 }
 
-export interface Progress { label: string; percent: number | null; cancellable: boolean }
+/** "elapsed" is only for a render. */
+export interface Progress { label: string; percent: number | null; cancellable: boolean; elapsed?: number }
 /** canInstall is false when the user has to install the package. */
 export interface Update { version: string; canInstall: boolean }
 export interface LibraryItem { file: string; fragment: Fragment }

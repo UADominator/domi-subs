@@ -1,6 +1,7 @@
 import { type CSSProperties, useEffect, useState } from 'react'
 import { ChevronDown, Clapperboard, Download, Ellipsis, FolderOpen, History, Redo2, RefreshCw, Settings as SettingsIcon, Undo2, X } from 'lucide-react'
 import type { Progress } from '../../../shared/api'
+import { formatDuration, remainingTime } from '../../../shared/time'
 import { hint } from '../state/commands'
 import { editor, redo, undo } from '../state/editor'
 import { layout } from '../state/layout'
@@ -24,9 +25,11 @@ function Status() {
   const [progress, setProgress] = useState<Progress | null>(null)
   const { text, isError, action } = notice.use()
   useEffect(() => window.api.onProgress(setProgress), [])
+  const left = progress?.elapsed === undefined ? null : remainingTime(progress.elapsed, progress.percent)
   if (progress) return (
     <div className="status" role="status">
       <span>{progress.label}{progress.percent !== null && ` ${Math.round(progress.percent)}%`}</span>
+      {progress.elapsed !== undefined && <small className="times">Минуло {formatDuration(progress.elapsed)}{left !== null && `, лишилося ${formatDuration(left)}`}</small>}
       {progress.cancellable && <button onClick={() => void window.api.cancelExport()}>Скасувати</button>}
     </div>
   )

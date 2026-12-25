@@ -6,6 +6,18 @@ export function parseTime(s: string): number {
   return (Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000 + fraction
 }
 
+/** For people: 2:05 or 1:02:05. */
+export function formatDuration(ms: number): string {
+  const s = Math.round(ms / 1000)
+  const two = (n: number): string => String(n).padStart(2, '0')
+  const minutes = Math.floor(s / 60)
+  return minutes < 60 ? `${minutes}:${two(s % 60)}` : `${Math.floor(minutes / 60)}:${two(minutes % 60)}:${two(s % 60)}`
+}
+
+/** null = too early for an estimate. */
+export const remainingTime = (elapsed: number, percent: number | null): number | null =>
+  percent === null || percent < 1 ? null : (elapsed * (100 - percent)) / percent
+
 export function formatTime(ms: number): string {
   const cs = Math.max(0, Math.round(ms / 10))
   const two = (n: number): string => String(n).padStart(2, '0')

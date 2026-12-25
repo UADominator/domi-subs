@@ -10,7 +10,7 @@ import * as acp from './acp'
 import * as claude from './claude'
 import { cancelExport, exportClip, exportVideo } from './export'
 import type { Settings } from '../shared/settings'
-import { type OnProgress, probe } from './ffmpeg'
+import { type OnProgress, probe, sourceQuality } from './ffmpeg'
 import { readFrame } from './frame'
 import { finishedAt, readFolder, setFolder, VIDEO, videoFor, workPath } from './folders'
 import * as media from './media'
@@ -25,10 +25,20 @@ import { sendToPage, window } from './window'
 
 const PICK: Record<FileKind, string[]> = { project: [...VIDEO, 'ass'], video: VIDEO, track: ['ass', 'ssa', 'srt', 'vtt', ...VIDEO] }
 
-async function withProgress<T>(label: string, cancellable: boolean, task: (onProgress: OnProgress) => Promise<T>): Promise<T> {
-  const show = (percent: number | null): void => sendToPage('progress', { label, percent, cancellable })
+async function withProgress<T>(label: string, cancellable: boolean, task: (onProgress: OnProgress) => Promise<T>, isRender = false): Promise<T> {
+  const start = performance.now()
+  let last: number | null = null
+  const show = (percent: number | null): void => {
+    last = percent
+    sendToPage('progress', { label, percent, cancellable, elapsed: isRender ? performance.now() - start : undefined })
+  }
   show(null)
-  try { return await task(show) } finally { sendToPage('progress', null) }
+  // ffmpeg reports no time before the first encoded frame, but the clock must run.
+  const timer = isRender ? setInterval(() => show(last), 1000) : undefined
+  try { return await task(show) } finally {
+    clearInterval(timer)
+    sendToPage('progress', null)
+  }
 }
 
 const openVideo = (path: string): Promise<OpenedVideo> => withProgress('Відкриття відео', false, async (onProgress) => {
@@ -38,7 +48,7 @@ const openVideo = (path: string): Promise<OpenedVideo> => withProgress('Відк
     findTracks(path, p, () => sendToPage('progress', { label: 'Розпізнавання субтитрів із зображень', percent: null, cancellable: false })), media.fonts(path, p), media.preview(path, p, onProgress), storage.readIfExists(glossaryPath)
   ])
   return {
-    path, duration: p.duration, fps: p.fps, chapters: p.chapters,
+    path, quality: sourceQuality(p), duration: p.duration, fps: p.fps, chapters: p.chapters,
     previewUrl: serve(preview), fontUrls: fontFiles.map(serve),
     tracks: found.tracks, sourceTrack: found.source,
     glossaryPath, glossary: glossary === null ? [] : parseCsv(glossary)
@@ -57,7 +67,7 @@ async function exportTo(o: ExportOptions): Promise<string | null> {
   const extension = o.mode === 'burn' ? 'mp4' : 'mkv'
   const out = await askSavePath(`${base}.${extension}`, extension)
   if (!out) return null
-  const done = await withProgress(`Експорт: ${basename(out)}`, true, (onProgress) => exportVideo(o, out, onProgress))
+  const done = await withProgress(`Експорт: ${basename(out)}`, true, (onProgress) => exportVideo(o, out, onProgress), true)
   return done ? out : null
 }
 
@@ -65,7 +75,7 @@ async function exportClipTo(o: ClipOptions): Promise<string | null> {
   const time = formatTime(o.start).replaceAll(':', '-')
   const out = await askSavePath(`${o.video.slice(0, -extname(o.video).length)} кліп ${time}.mp4`, 'mp4')
   if (!out) return null
-  const done = await withProgress(`Кліп: ${basename(out)}`, true, (onProgress) => exportClip(o, out, onProgress))
+  const done = await withProgress(`Кліп: ${basename(out)}`, true, (onProgress) => exportClip(o, out, onProgress), true)
   return done ? out : null
 }
 

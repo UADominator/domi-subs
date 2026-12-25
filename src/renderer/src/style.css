@@ -41,6 +41,7 @@ header { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padd
 .file small { margin-left: 6px; }
 .status { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 0 8px; }
 .status span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status .times { flex-shrink: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 header > .primary { margin-left: auto; }
 main { display: grid; grid-template-rows: calc(var(--top) - 5px) 5px var(--wave) 5px minmax(0, 1fr); min-width: 0; }
 .top { display: grid; grid-template-columns: var(--video) 5px minmax(0, 1fr); min-height: 0; }
