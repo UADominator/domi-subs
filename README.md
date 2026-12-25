@@ -2,6 +2,48 @@
 
 A desktop editor for translating anime subtitles into Ukrainian, by Dominator.
 
+## Install
+
+You need 64-bit Windows, and `ffmpeg` and `ffprobe` in `PATH`. The chat also needs Claude Code with an active login.
+
+1. Download `domi-subs.exe` from the [latest release](https://github.com/UADominator/domi-subs/releases/latest).
+2. Start it. The exe is not signed, so Windows can show a SmartScreen warning.
+3. Choose a folder. The default is `domi-subs` in the root of the drive that holds the downloaded exe. If the folder that you pick with the browse button has other files, the app gets its own `domi-subs` subfolder.
+4. Click "Встановити". The exe copies itself to the folder, unpacks the app, starts it and deletes the downloaded file.
+
+To update, close the app and start the new `domi-subs.exe` from any folder. It finds the installed copy and replaces it only when its own version is higher.
+
+To uninstall, use the Windows list of apps. Your data stays in `data\` unless you select the checkbox that removes it. The uninstaller does not touch the files beside your videos.
+
+### What the app creates
+
+In the install folder:
+
+| Path | Contents |
+| --- | --- |
+| `domi-subs.exe` | The launcher |
+| `app\` | The unpacked app |
+| `data\settings.json`, `data\claude.md` | Your changes to the settings and to the translation rules |
+| `data\projects\` | The chat and the position for each episode |
+| `data\backups\` | Earlier copies of the translations, up to 20 for each episode |
+| `data\library\` | Reusable fragments |
+| `data\styles.json`, `data\words.txt`, `data\folders.json` | Saved styles, your spellchecker words and the folder choices |
+| `data\media-cache\` | Temporary video data, deleted after 14 days without use |
+
+The other files in `data\` hold the window position and Electron data.
+
+Beside the video:
+
+| File | Contents |
+| --- | --- |
+| `<video name>.uk.ass` | The translation. You can choose another folder for it. |
+| `glossary.csv` | The glossary, shared by all episodes in the folder |
+| `<video name> [UKR].*` | The default name of an exported file |
+
+In Windows: optional shortcuts on the desktop and in the Start menu, and an entry in the list of apps (`HKEY_CURRENT_USER`).
+
+## Features
+
 - Video preview with real `.ass` rendering, a line table and a timeline with the audio waveform.
 - A list of all episodes in a folder. Each folder remembers where its subtitles come from and where the translation goes.
 - A style editor with a preview. Changed styles are kept for other episodes.
@@ -10,15 +52,9 @@ A desktop editor for translating anime subtitles into Ukrainian, by Dominator.
 - Short clips: hold Alt and drag on the timeline, then save the marked part. Subtitles and the vertical 9:16 format are optional.
 - Export to a burned-in video, a video with a subtitle track, or a plain `.ass` file.
 
-## Requirements
+## Run from the source code
 
-- Windows, Node.js 24
-- `ffmpeg` and `ffprobe` in `PATH`
-- Claude Code with an active login, for the chat only
-
-## Run
-
-Start `start.bat`. The first start installs the dependencies and builds the app.
+You also need Node.js 24. Start `start.bat`. The first start installs the dependencies and builds the app.
 
 | Command | Purpose |
 | --- | --- |
@@ -28,13 +64,10 @@ Start `start.bat`. The first start installs the dependencies and builds the app.
 | `npm test` | Run the unit tests |
 | `npm run package` | Build the single exe `dist/domi-subs.exe` |
 
-## Install
-
-1. Start `domi-subs.exe` and choose a folder. The exe copies itself there, starts from there and deletes the first file.
-2. To update, close the app and start the new `domi-subs.exe` from any folder. It replaces the installed copy only when its version is higher, and then starts the app.
-
-The folder holds the exe, the unpacked app (`app/`) and all your data (`data/`). To uninstall, use the Windows list of apps.
-
 ## Settings
 
 The defaults are in `config/settings.json`. The app saves your changes, layouts and backups in `data/` beside the app. Git ignores this folder.
+
+## License
+
+[GPL-3.0-or-later](LICENSE). Third-party packages keep their own licenses.
