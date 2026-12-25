@@ -23,7 +23,15 @@ export function GlossaryPanel() {
     return <label key={key} className={key} data-tip={help || undefined}><small>{title}{help && ' ⓘ'}</small>
       {key === 'note'
         // The agent reads each term as one row.
-        ? <textarea {...props} rows={1} onChange={(e) => change(at, key, e.target.value.replace(/\r?\n/g, ' '))} />
+        ? <textarea {...props} rows={1} onChange={({ target }) => {
+          const { value, selectionEnd } = target
+          if (value.includes('\n')) {
+            target.value = value.replace(/\n/g, ' ')
+            // A new value moves the caret to the end.
+            target.setSelectionRange(selectionEnd, selectionEnd)
+          }
+          change(at, key, target.value)
+        }} />
         : <input {...props} onChange={(e) => change(at, key, e.target.value)} />}
     </label>
   }

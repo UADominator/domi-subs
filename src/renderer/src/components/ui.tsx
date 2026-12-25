@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { formatTime, parseTime } from '../../../shared/time'
+import { isDraftCancelled } from '../state/commands'
 
 interface IconButtonProps { icon: LucideIcon; label: string; onClick: () => void; disabled?: boolean; active?: boolean }
 export const IconButton = ({ icon: Icon, label, onClick, disabled, active }: IconButtonProps) => (
@@ -50,7 +51,7 @@ function DraftInput<T>({ value, onChange, disabled, label, className, format, pa
   const [draft, setDraft] = useState(format(value))
   useEffect(() => setDraft(format(value)), [value])
   const commit = (): void => {
-    const next = parse(draft)
+    const next = isDraftCancelled() ? null : parse(draft)
     // The owner can refuse or limit the new value.
     if (next === null || format(next) !== format(value)) setDraft(format(value))
     if (next !== null && format(next) !== format(value)) onChange(next)

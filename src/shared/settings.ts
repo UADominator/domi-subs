@@ -54,6 +54,14 @@ export function withChanges(base: unknown, changes: unknown): unknown {
   return Object.fromEntries([...new Set([...Object.keys(base), ...Object.keys(changes)])].map((k) => [k, withChanges(base[k], changes[k])]))
 }
 
+/** A new default can use a key that the user gave to another command. The choice of the user wins. */
+export function withUserKeys(value: Settings, changes: unknown): Settings {
+  const own = isObject(changes) && isObject(changes.hotkeys) ? changes.hotkeys : {}
+  const taken = new Set(Object.values(own).flat())
+  const hotkeys = Object.fromEntries(Object.entries(value.hotkeys).map(([c, keys]) => [c, c in own ? keys : keys.filter((k) => !taken.has(k))]))
+  return { ...value, hotkeys: hotkeys as Settings['hotkeys'] }
+}
+
 /** Only the differences: new defaults still reach the user. */
 export function changesFrom(base: unknown, value: unknown): unknown {
   if (!isObject(base) || !isObject(value)) return JSON.stringify(base) === JSON.stringify(value) ? undefined : value

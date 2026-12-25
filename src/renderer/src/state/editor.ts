@@ -2,6 +2,7 @@ import { type Doc, emptyDoc, insertLines, type Line, newLine, plainText, shownTe
 import { fitsFrame, type Fragment, insertFragment, makeFragment, parseFragment } from '../../../shared/fragment'
 import { inSegment, setSegment } from '../../../shared/segments'
 import { type Group, groupLines, mergeFrames, sameTiming } from '../../../shared/signs'
+import { getStyles } from '../../../shared/styles'
 import { fromPlain, knownPlaceholders, mapText, splitPrefix, visible } from '../../../shared/tags'
 import { notify } from './notice'
 import { player } from './player'
@@ -212,9 +213,11 @@ export function insertAndSelect(added: Line[], change: (doc: Doc) => Doc = (doc)
 }
 
 export function addLine(): void {
-  const start = Math.round(player.time())
+  const start = player.frameStart()
   const near = activeLine()
-  const line = newLine({ start, end: start + 2000, style: near?.style ?? 'Default', layer: near?.layer ?? '0' })
+  const styles = getStyles(editor.get().doc.head).map((s) => s.name)
+  const standard = styles.includes('Default') ? 'Default' : styles[0] ?? 'Default'
+  const line = newLine({ start, end: start + 2000, style: near?.style ?? standard, layer: near?.layer ?? '0' })
   insertAndSelect([line])
 }
 

@@ -1,9 +1,10 @@
 import { type Line, shownText } from './document'
-import { alignmentOf, baseOf, editTags, pathOf, type Point, setTag, shiftSign, tagsOf, withPath } from './signs'
+import { readAnimation, withoutAnimated } from './motion'
+import { alignmentOf, baseOf, editTags, pathOf, type Point, pointAt, setTag, shiftSign, type SignPath, tagsOf, withPath } from './signs'
 import { getStyles, opacityOf, toHex, withHex } from './styles'
-import { isDrawing, num, numbers, splitPrefix } from './tags'
+import { isDrawing, num, numbers, splitPrefix, type Tag } from './tags'
 
-/** Drawings (\p). An editable one is centred on its position, so the tools for signs move, turn and scale it around its middle. */
+/** Drawings (\p). An editable one is centred on its position: the sign tools work around its middle. */
 
 export const SHAPE_KINDS = ['rect', 'round', 'ellipse'] as const
 export type ShapeKind = (typeof SHAPE_KINDS)[number]
@@ -17,6 +18,8 @@ export interface Shape {
   /** null = a free form. */
   kind: ShapeKind | null
   radius: number
+  /** Without the scale of the line. */
+  drawn: { width: number; height: number; radius: number }
 }
 
 /** The part of a circle radius that makes a curve look round. */
@@ -27,6 +30,10 @@ export const MIN_SIZE = 4
 
 const COMMANDS = /^\s*m[\s\d.+\-mnlbspc]*$/i
 const CLIP_BOX = /^\([-\d.\s,]+\)$/
+const isClip = (name: string): boolean => /^i?clip$/.test(name)
+const holdsClip = (t: Tag): boolean => isClip(t.name) || (t.name === 't' && /\\i?clip/.test(t.value))
+/** Neighbour frames can overlap by the 10 ms rounding of .ass times. */
+const TOUCH_MS = 15
 
 export const isShape = (l: Line): boolean => isDrawing(l.orig ?? l.text)
 
@@ -91,7 +98,7 @@ export function turn({ x, y }: Point, angle: number): Point {
 }
 
 /** From the position of the line to the middle of the drawing, and the size of one unit of the drawing. */
-function placeOf(l: Line, head: string, box: Box): { offset: Point; unitX: number; unitY: number } {
+function placeOf(l: Line, head: string, box: Box): { offset: Point; unitX: number; unitY: number; detail: number } {
   const { scaleX, scaleY, angle } = baseOf(l, head)
   const detail = 2 ** (Number(tagsOf(l).findLast((t) => t.name === 'p')?.value || 1) - 1)
   const [unitX, unitY] = [scaleX / 100 / detail, scaleY / 100 / detail]
@@ -102,9 +109,9 @@ function placeOf(l: Line, head: string, box: Box): { offset: Point; unitX: numbe
   }
   const place = pathOf(l, head).from
   const origin = numbers(tagsOf(l).find((t) => t.name === 'org')?.value ?? '')
-  if (origin.length < 2) return { offset: turn(offset, angle), unitX, unitY }
+  if (origin.length < 2) return { offset: turn(offset, angle), unitX, unitY, detail }
   const turned = turn({ x: place.x + offset.x - origin[0], y: place.y + offset.y - origin[1] }, angle)
-  return { offset: { x: origin[0] + turned.x - place.x, y: origin[1] + turned.y - place.y }, unitX, unitY }
+  return { offset: { x: origin[0] + turned.x - place.x, y: origin[1] + turned.y - place.y }, unitX, unitY, detail }
 }
 
 /** At the start of the line. null = the drawing has tags inside. */
@@ -112,12 +119,13 @@ export function readShape(l: Line, head: string): Shape | null {
   const body = bodyOf(l)
   const box = boxOf(body)
   if (!box) return null
-  const { offset, unitX, unitY } = placeOf(l, head, box)
+  const { offset, unitX, unitY, detail } = placeOf(l, head, box)
   const { from } = pathOf(l, head)
   const { kind, radius } = kindOf(body, box)
   return {
     center: { x: from.x + offset.x, y: from.y + offset.y }, width: box.width * unitX, height: box.height * unitY,
-    angle: baseOf(l, head).angle, kind, radius: radius * unitX
+    angle: baseOf(l, head).angle, kind, radius: radius * unitX,
+    drawn: { width: box.width / detail, height: box.height / detail, radius: radius / detail }
   }
 }
 
@@ -149,34 +157,103 @@ export function centred(l: Line, head: string): Line | null {
   return withBody(clean, mapPoints(body, (p) => ({ x: (p.x - box.x - box.width / 2) / detail, y: (p.y - box.y - box.height / 2) / detail })))
 }
 
-/** "by" moves the middle. A rectangular clip keeps its place in the shape. Takes a centred shape. */
-export function resizeShape(l: Line, head: string, size: { width: number; height: number }, by: Point = { x: 0, y: 0 }): Line {
-  const old = readShape(l, head)
-  const box = boxOf(bodyOf(l))
-  if (!old || !box || !old.width || !old.height) return l
-  const [scaleX, scaleY] = [Math.max(MIN_SIZE, size.width) / old.width, Math.max(MIN_SIZE, size.height) / old.height]
-  const body = old.kind
-    ? drawShape(old.kind, box.width * scaleX, box.height * scaleY, (old.radius * box.width) / old.width)
-    : mapPoints(bodyOf(l), (p) => ({ x: p.x * scaleX, y: p.y * scaleY }))
+/** Also the clips inside animations. "time" is the moment in the line when the clip is whole. */
+const mapClips = (l: Line, change: (box: string, time: number) => string): Line => editTags(l, (tags) => tags.map((t) => {
+  if (t.name === 't') {
+    const length = l.end - l.start
+    // libass reads an end of 0 as "the whole line".
+    const time = readAnimation(t, length).times[1] || length
+    return { ...t, value: t.value.replace(/(\\i?clip)(\([-\d.\s,]+\))/g, (_, name, box) => name + change(box, time)) }
+  }
+  return isClip(t.name) && CLIP_BOX.test(t.value) ? { ...t, value: change(t.value, 0) } : t
+}))
+
+/** "scale" is for the own axes of the shape. "by" moves the middle. A rectangular clip keeps its place in the shape. Takes a centred shape. */
+export function resizeShape(l: Line, head: string, scale: Point, by: Point = { x: 0, y: 0 }): Line {
+  const old = bodyOf(l)
+  const box = boxOf(old)
+  if (!box) return l
+  const { kind, radius } = kindOf(old, box)
+  const body = kind
+    ? drawShape(kind, box.width * scale.x, box.height * scale.y, radius)
+    : mapPoints(old, (p) => ({ x: p.x * scale.x, y: p.y * scale.y }))
   const moved = by.x || by.y ? shiftSign(withBody(l, body), head, by) : withBody(l, body)
-  const { x, y } = pathOf(moved, head).from
-  return editTags(moved, (tags) => tags.map((t) => (/^i?clip$/.test(t.name) && CLIP_BOX.test(t.value)
-    ? { ...t, value: `(${numbers(t.value).map((v, i) => num(i % 2 ? y + (v - y) * scaleY : x + (v - x) * scaleX)).join(',')})` } : t)))
+  const path = pathOf(moved, head)
+  const { angle } = baseOf(l, head)
+  const scaled = (p: Point, { x, y }: Point): Point => {
+    const own = turn({ x: p.x - x, y: p.y - y }, -angle)
+    const next = turn({ x: own.x * scale.x, y: own.y * scale.y }, angle)
+    return { x: x + next.x, y: y + next.y }
+  }
+  return mapClips(moved, (clip, time) => {
+    const [left, top, right, bottom] = numbers(clip)
+    if (bottom === undefined) return clip
+    const middle = pointAt(path, l, l.start + time)
+    // A clip has no angle: it takes the box around its turned corners.
+    const corners = [{ x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }].map((p) => scaled(p, middle))
+    const [xs, ys] = [corners.map((p) => p.x), corners.map((p) => p.y)]
+    return `(${[Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map(num).join(',')})`
+  })
 }
 
-/** Takes a centred shape. */
-export function redrawShape(l: Line, head: string, kind: ShapeKind, radius: number): Line {
-  const old = readShape(l, head)
+/** Takes a centred shape. The radius is without the scale of the line. */
+export function redrawShape(l: Line, kind: ShapeKind, radius: number): Line {
   const box = boxOf(bodyOf(l))
-  return old && box ? withBody(l, drawShape(kind, box.width, box.height, (radius * box.width) / (old.width || 1))) : l
+  return box ? withBody(l, drawShape(kind, box.width, box.height, radius)) : l
 }
 
-/** Different drawings of one group are different shapes. Parts and frames of one shape have the same drawing. */
-export function shapesOf(lines: Line[]): Line[][] {
+/**
+ * One shape: parts and frames with the same drawing that follow one another,
+ * and layers at one place and time with another layer number or clip.
+ */
+export function shapesOf(lines: Line[], head: string): Line[][] {
   if (!lines[0] || !isShape(lines[0])) return [lines]
-  const shapes = new Map<string, Line[]>()
-  for (const l of lines) shapes.set(bodyOf(l), [...(shapes.get(bodyOf(l)) ?? []), l])
-  return [...shapes.values()]
+  interface Found { lines: Line[]; path: SignPath; last: Line; end: number; ends: Map<string, number> }
+  interface Part { line: Line; path: SignPath; body: string; layer: string }
+  const shapes: Found[] = []
+  const byBody = new Map<string, Found[]>()
+  const owners = new Map<Line, Found>()
+  /** Infinity = the line is not a part of this shape. */
+  const distance = (s: Found, { line: l, path, layer }: Part): number => {
+    if ((s.ends.get(layer) ?? 0) - l.start > TOUCH_MS) return Infinity
+    const [last, place] = [pointAt(s.path, s.last, l.start), pointAt(path, l, l.start)]
+    const away = Math.hypot(last.x - place.x, last.y - place.y)
+    return away < SAME || Math.abs(s.end - l.start) <= TOUCH_MS ? away : Infinity
+  }
+  const add = (s: Found, { line: l, path, layer }: Part): void => {
+    owners.set(l, s)
+    s.path = path
+    s.last = l
+    s.end = Math.max(s.end, l.end)
+    s.ends.set(layer, Math.max(s.ends.get(layer) ?? 0, l.end))
+  }
+  const sorted = [...lines].sort((a, b) => a.start - b.start)
+  for (let at = 0; at < sorted.length;) {
+    const { start } = sorted[at]
+    const now: Part[] = []
+    let end = Infinity
+    for (let l = sorted[at]; l && l.start - start <= TOUCH_MS && (l.start === start || l.start < end); l = sorted[++at]) {
+      now.push({ line: l, path: pathOf(l, head), body: bodyOf(l), layer: [l.layer, ...tagsOf(l).filter(holdsClip).map((t) => t.value)].join() })
+      end = Math.min(end, l.end)
+    }
+    // The nearest pairs first: a new shape must not take the next frame of another one.
+    const pairs = now.flatMap((part) => (byBody.get(part.body) ?? []).map((shape) => ({ part, shape, away: distance(shape, part) })))
+    for (const { part, shape } of pairs.filter((p) => p.away < Infinity).sort((a, b) => a.away - b.away)) {
+      if (!owners.has(part.line) && distance(shape, part) < Infinity) add(shape, part)
+    }
+    for (const part of now.filter((p) => !owners.has(p.line))) {
+      const same = byBody.get(part.body) ?? []
+      let shape = same.find((s) => distance(s, part) < Infinity)
+      if (!shape) {
+        shape = { lines: [], path: part.path, last: part.line, end: 0, ends: new Map() }
+        shapes.push(shape)
+        byBody.set(part.body, [...same, shape])
+      }
+      add(shape, part)
+    }
+  }
+  for (const l of sorted) owners.get(l)!.lines.push(l)
+  return shapes.map((s) => s.lines)
 }
 
 export type Paint = 'fill' | 'border'
@@ -214,5 +291,22 @@ export const withEdge = (l: Line, name: Edge, value: number): Line => editTags(l
 
 export const withAngle = (l: Line, angle: number): Line => editTags(l, (tags) => setTag(tags.filter((t) => t.name !== 'fr'), 'frz', num(angle)))
 
-export const hasClip = (l: Line): boolean => tagsOf(l).some((t) => /^i?clip$/.test(t.name))
-export const withoutClip = (l: Line): Line => editTags(l, (tags) => tags.filter((t) => !/^i?clip$/.test(t.name)))
+export const hasClip = (l: Line): boolean => tagsOf(l).some(holdsClip)
+export const withoutClip = (l: Line): Line => editTags(withoutAnimated(l, isClip), (tags) => tags.filter((t) => !isClip(t.name)))
+/** Parts on screen together with different clips, for example the strips of a gradient. Without the clips they would cover each other. */
+export function isStriped(lines: Line[]): boolean {
+  const cut = lines.map((l) => ({ start: l.start, end: l.end, clip: tagsOf(l).filter(holdsClip).map((t) => t.value).join() })).sort((a, b) => a.start - b.start)
+  return cut.some((a, i) => {
+    for (const b of cut.slice(i + 1)) {
+      if (b.start >= a.end) return false
+      if (b.clip !== a.clip) return true
+    }
+    return false
+  })
+}
+
+/** How far all layers move when the first one gets this number. They stay apart. */
+export function layerStep(lines: Line[], to: number): number {
+  const own = lines.map((l) => Number(l.layer) || 0)
+  return Math.max(to - own[0], -Math.min(...own))
+}

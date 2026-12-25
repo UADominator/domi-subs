@@ -5,7 +5,7 @@ import { Captions, Eye, FolderOpen, Maximize, Minimize, Pause, Play, Repeat, Ski
 import { type Doc, parseAss, subtitlesFor } from '../../../shared/document'
 import { formatTime } from '../../../shared/time'
 import { originalPictures } from '../../../shared/tracks'
-import { COMMANDS, hint } from '../state/commands'
+import { COMMANDS, hint, setMode } from '../state/commands'
 import { addCaught, editor } from '../state/editor'
 import { loadVideoFonts } from '../state/fonts'
 import { isTabOpen, layout, type PlayMode } from '../state/layout'
@@ -31,10 +31,21 @@ class Screen {
   private isBusy = false
   private isClosed = false
 
-  constructor(video: HTMLVideoElement, content: string, fonts: string[]) {
+  constructor(private readonly video: HTMLVideoElement, content: string, fonts: string[]) {
     // The fallback font has Cyrillic: without it the first drawing shows empty boxes.
     this.renderer = new JASSUB({ video, subContent: content, fonts: [...fonts, fallbackFont], queryFonts: 'local' })
-    this.renderer.ready.catch(fail)
+    this.renderer.ready.then(this.redraw, fail)
+    video.addEventListener('loadeddata', this.redraw)
+  }
+
+  private readonly redraw = (): void => { if (!this.isClosed) this.draw().catch(fail) }
+
+  /** jassub draws nothing before its first video frame, and a paused video may never send one. */
+  private async draw(): Promise<void> {
+    await this.renderer.ready
+    const { videoWidth: width, videoHeight: height, currentTime: mediaTime } = this.video
+    if (this.renderer._lastDemandTime || !width) await this.renderer.resize(true)
+    else await this.renderer.manualRender({ mediaTime, expectedDisplayTime: 0, width, height }, true)
   }
 
   async show(content: string): Promise<void> {
@@ -47,9 +58,9 @@ class Screen {
         const text = this.next
         this.next = null
         await this.renderer.renderer.setTrack(text)
-        await this.renderer.resize(true)
+        await this.draw()
       }
-      setTimeout(() => { if (!this.isClosed) this.renderer.resize(true).catch(fail) }, FONT_DELAY_MS)
+      setTimeout(this.redraw, FONT_DELAY_MS)
     } finally {
       this.isBusy = false
     }
@@ -57,6 +68,7 @@ class Screen {
 
   close(): void {
     this.isClosed = true
+    this.video.removeEventListener('loadeddata', this.redraw)
     void this.renderer.destroy()
   }
 }
@@ -136,7 +148,7 @@ function PlayModeMenu() {
     <Menu icon={Repeat} label="Дія в кінці рядка" text={playMode === 'free' ? undefined : MODES[playMode]}>
       <small className="caption">У кінці рядка</small>
       {(Object.keys(MODES) as PlayMode[]).map((m) => (
-        <button key={m} className={`item ${m === playMode ? 'on' : ''}`} aria-pressed={m === playMode} onClick={() => layout.set({ playMode: m })}>{m === 'free' ? MODES[m] : hint(MODES[m], m)}</button>
+        <button key={m} className={`item ${m === playMode ? 'on' : ''}`} aria-pressed={m === playMode} onClick={() => setMode(m)}>{m === 'free' ? MODES[m] : hint(MODES[m], m)}</button>
       ))}
       <hr />
       <label className="item" data-keep data-tip="Не діє, поки ви редагуєте переклад"><input type="checkbox" checked={follow} onChange={() => layout.set({ follow: !follow })} />{hint('Виділяти рядок, який відтворюється', 'follow')}</label>

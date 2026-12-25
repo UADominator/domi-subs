@@ -20,6 +20,7 @@ import { fail } from '../state/notice'
 import { project } from '../state/project'
 import { issuesOf } from '../state/rows'
 import { settings, useSettings } from '../state/settings'
+import { ShapeLayers } from './ShapeLayers'
 import { IconButton, Menu, MenuItem, NumberInput, TimeInput, selectFromEnd } from './ui'
 
 const MAX_SUGGESTIONS = 5
@@ -121,8 +122,8 @@ export function Editor() {
       {picture && <img className="picture" src={picture.url} alt="Оригінал із відео" data-tip="Текст розпізнано з цього зображення" />}
       {line.orig !== null && <Original key={line.id} text={isArt ? 'Малюнок' : raw ? line.orig : plainOriginal(line)} disabled={isArt || raw} onChange={(text) => setOriginal(lines, text)} />}
       {references.map((r) => <div key={r.label} className="original reference"><small>{r.label}</small>{r.text}</div>)}
-      <textarea data-document aria-label="Переклад" onMouseDown={selectFromEnd} placeholder="Переклад" disabled={isArt && !raw} value={raw ? line.text : plainText(line)}
-        onChange={(e) => { if (raw) editLines([line], (l) => ({ ...l, text: e.target.value }), `raw${line.id}`); else setText(e.target.value) }} />
+      {isArt && !raw ? <ShapeLayers line={line} /> : <textarea data-document aria-label="Переклад" onMouseDown={selectFromEnd} placeholder="Переклад" value={raw ? line.text : plainText(line)}
+        onChange={(e) => { if (raw) editLines([line], (l) => ({ ...l, text: e.target.value }), `raw${line.id}`); else setText(e.target.value) }} />}
       <div className="chips">
         {line.orig && terms.filter((t) => termInOriginal(t, line.orig!)).map((t) => <span key={t.en} className="chip" data-tip={t.note}>{t.en} → {t.uk}</span>)}
         {issues.filter((i) => !i.words).map((i) => <span key={i.text} className="chip bad">{i.text}</span>)}

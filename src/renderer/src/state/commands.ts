@@ -47,10 +47,16 @@ const toggleFullscreen = attempt(async () => {
 
 const MODE_ON: Record<PlayMode, string> = { free: 'У кінці рядка: продовжити', stop: 'У кінці рядка: зупинити', loop: 'У кінці рядка: повторювати' }
 
+export function setMode(playMode: PlayMode): void {
+  layout.set({ playMode })
+  // The end of a replay must not stop the loop.
+  if (playMode === 'loop') player.stopAt = null
+}
+
 /** The second press turns the mode off. */
 function toggleMode(mode: PlayMode): void {
   const playMode = layout.get().playMode === mode ? 'free' : mode
-  layout.set({ playMode })
+  setMode(playMode)
   notify(MODE_ON[playMode])
 }
 
@@ -126,6 +132,10 @@ export function releaseFocus(e: MouseEvent): void {
   if (isMouse && activeElement instanceof HTMLElement && activeElement.matches('button, input[type=range], input[type=checkbox], input[type=radio]')) activeElement.blur()
 }
 
+let isCancelled = false
+/** For fields that save on blur: Escape drops the draft. */
+export const isDraftCancelled = (): boolean => isCancelled
+
 export function handleKey(e: KeyboardEvent): void {
   const name = keyName(e)
   if (!name || document.querySelector('[role=dialog]')) return
@@ -135,7 +145,13 @@ export function handleKey(e: KeyboardEvent): void {
     return
   }
   // The keys work for the video again.
-  if (name === 'Escape' && isTextField(e.target)) { (e.target as HTMLElement).blur(); return }
+  if (name === 'Escape' && isTextField(e.target)) {
+    isCancelled = true
+    const field = e.target as HTMLElement
+    field.blur()
+    isCancelled = false
+    return
+  }
   const command = (Object.keys(COMMANDS) as Command[]).find((c) => settings().hotkeys[c].includes(name))
   if (!command) return
   if (isTextField(e.target) && (!hasModifier(e) || NOT_WHILE_TYPING.has(command))) return

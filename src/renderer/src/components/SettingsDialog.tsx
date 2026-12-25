@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { FolderOpen, Plus, X } from 'lucide-react'
 import { type Agent, AGENT_NAMES, AGENTS, type Command, COMMANDS, type Settings } from '../../../shared/settings'
+import { isDraftCancelled } from '../state/commands'
 import { attempt, notify } from '../state/notice'
 import { keyLabel, keyName } from '../state/keys'
 import { useSettings } from '../state/settings'
@@ -26,7 +27,7 @@ const Row = ({ label, note, children }: { label: string; note?: string; children
 export function TextInput({ value, onChange, rows }: { value: string; onChange: (v: string) => void; rows?: number }) {
   const [draft, setDraft] = useState(value)
   useEffect(() => setDraft(value), [value])
-  const props = { value: draft, onBlur: () => { if (draft !== value) onChange(draft) } }
+  const props = { value: draft, onBlur: () => { if (isDraftCancelled()) setDraft(value); else if (draft !== value) onChange(draft) } }
   return rows ? <textarea rows={rows} {...props} onChange={(e) => setDraft(e.target.value)} /> : <input {...props} onChange={(e) => setDraft(e.target.value)} />
 }
 

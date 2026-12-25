@@ -78,7 +78,7 @@ export function SignPanel() {
   const lines = useMemo(targetLines, [doc, selected, active])
   const merged = useMemo(() => (lines.length > 1 ? mergeFrames(lines, signs, player.fps).length : lines.length), [lines, signs])
   if (!line) return <div className="panel"><AddShape /><p className="empty">Виберіть напис або фігуру в таблиці чи на відео</p></div>
-  if (isShape(line)) return <div className="panel"><AddShape /><ShapePanel lines={shapesOf(lines).find((s) => s.includes(line)) ?? [line]} /></div>
+  if (isShape(line)) return <div className="panel"><AddShape /><ShapePanel lines={shapesOf(lines, doc.head).find((s) => s.includes(line)) ?? [line]} /></div>
 
   const layers = layersOf(lines)
   // The fade belongs to the first and the last part of an animation.

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import { setTimeout } from 'node:timers/promises'
 import type { ClientContext, NewSessionRequest, RequestPermissionRequest, RequestPermissionResponse } from '@agentclientprotocol/sdk'
@@ -18,6 +18,9 @@ import { settings, systemPrompt } from './settings'
 const AUTH_REQUIRED = -32000
 /** A stopped agent is killed after this time. */
 const STOP_MS = 2000
+/** Some shells wait for something at the start. */
+const SHELL_MS = 5000
+const MARK = '--domi-path--'
 /** Silence that ends the replay of an old chat. */
 const REPLAY_SILENCE_MS = 300
 const OPENCODE_AGENT = 'domi-subs'
@@ -99,6 +102,33 @@ function killTree(child: ChildProcess): Promise<void> {
   })
 }
 
+/** Folders that only the app has come first: the user added them in the terminal that started it. */
+function joinedPath(path: string): string {
+  const known = path.split(delimiter)
+  return [...(process.env.PATH ?? '').split(delimiter).filter((p) => p && !known.includes(p)), ...known].join(delimiter)
+}
+
+/** A desktop menu starts the app without the PATH of the user's shell files, which has the agents. undefined = keep the own one. */
+function shellPath(signal: AbortSignal): Promise<string | undefined> {
+  if (process.platform === 'win32' || signal.aborted) return Promise.resolve(undefined)
+  return new Promise((resolve) => {
+    // Interactive: installers write to .bashrc and .zshrc.
+    const shell = spawn(process.env.SHELL || '/bin/sh', ['-ilc', `printf %s '${MARK}' "$PATH" '${MARK}'`], { stdio: ['ignore', 'pipe', 'ignore'], detached: true })
+    let output = ''
+    const giveUp = (): void => { resolve(undefined); void killTree(shell) }
+    shell.stdout.on('data', (d: Buffer) => {
+      output += d.toString()
+      // Not at the close: a background program of the shell files can hold the output open.
+      const [, path, rest] = output.split(MARK)
+      if (rest !== undefined) resolve(path ? joinedPath(path) : undefined)
+    })
+    shell.once('error', () => resolve(undefined))
+    shell.once('close', () => resolve(undefined))
+    signal.addEventListener('abort', giveUp, { once: true })
+    void setTimeout(SHELL_MS).then(giveUp)
+  })
+}
+
 interface Run { abort: AbortController; emit: (e: ChatEvent) => void; callTool: CallTool; hasOutput: boolean; hasExited: boolean }
 let current = null as Run | null
 
@@ -139,11 +169,12 @@ async function startAgent(kind: Agent, key: string, launch: Launch, session: str
   // Empty folder: agents read project files from their cwd.
   const cwd = join(app.getPath('userData'), 'agent')
   mkdirSync(cwd, { recursive: true })
+  const path = await shellPath(abort.signal)
   const token = randomUUID()
   const server = await startToolServer(token)
   if (abort.signal.aborted) server.close()
   abort.signal.throwIfAborted()
-  const child = spawn(launch.command, { cwd, env: { ...process.env, ...launch.env }, shell: true, windowsHide: true, detached: process.platform !== 'win32' })
+  const child = spawn(launch.command, { cwd, env: { ...process.env, ...(path && { PATH: path }), ...launch.env }, shell: true, windowsHide: true, detached: process.platform !== 'win32' })
   child.on('error', (e) => console.error('Agent:', e))
   child.stdin.on('error', () => {})
   child.stderr.on('data', (d: Buffer) => console.error('Agent:', d.toString()))

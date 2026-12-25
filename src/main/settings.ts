@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
-import { changesFrom, type Settings, settingsSchema, withChanges } from '../shared/settings'
+import { changesFrom, type Settings, settingsSchema, withChanges, withUserKeys } from '../shared/settings'
 
 const NAMES = { settings: 'settings.json', prompt: 'claude.md' }
 const defaultFile = (name: string): string => join(app.getAppPath(), 'config', name)
@@ -25,8 +25,10 @@ function readFiles(): string[] {
   const user = userFile(NAMES.settings)
   return [readFileSync(defaultFile(NAMES.settings), 'utf8'), existsSync(user) ? readFileSync(user, 'utf8') : '{}']
 }
-const parse = ([base, user]: string[]): Settings =>
-  check(withChanges(readJson(defaultFile(NAMES.settings), base), readJson(userFile(NAMES.settings), user)))
+function parse([base, user]: string[]): Settings {
+  const changes = readJson(userFile(NAMES.settings), user)
+  return withUserKeys(check(withChanges(readJson(defaultFile(NAMES.settings), base), changes)), changes)
+}
 
 /** True when something changed. After an error the old values stay. */
 export function loadSettings(): boolean {
@@ -47,8 +49,10 @@ function writeUserFile(name: string, text: string): void {
 
 export function saveSettings(next: Settings): void {
   // Throws on a mistake in the user file: writing over it would lose everything else that is there.
-  parse(readFiles())
-  const base = readJson(defaultFile(NAMES.settings), readFileSync(defaultFile(NAMES.settings), 'utf8'))
+  const files = readFiles()
+  parse(files)
+  // A default key that the user's keys took away is not a change of the user.
+  const base = withUserKeys(check(readJson(defaultFile(NAMES.settings), files[0])), readJson(userFile(NAMES.settings), files[1]))
   writeUserFile(NAMES.settings, JSON.stringify(changesFrom(base, check(next)) ?? {}, null, 2))
   loadSettings()
 }

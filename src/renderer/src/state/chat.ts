@@ -1,3 +1,4 @@
+import type { Agent } from '../../../shared/settings'
 import { formatTime } from '../../../shared/time'
 import { editor } from './editor'
 import { loadLocalFonts } from './fonts'
@@ -6,7 +7,7 @@ import { settings } from './settings'
 import { createStore } from './store'
 
 export interface Message { from: 'user' | 'claude' | 'tool' | 'error'; text: string }
-export interface ChatState { messages: Message[]; busy: boolean; session: string | null; /** Owner of the session. */ agent?: string }
+export interface ChatState { messages: Message[]; busy: boolean; session: string | null; /** Owner of the session. */ agent?: string; /** Got the last message. */ asked?: Agent }
 
 export const chat = createStore<ChatState>({ messages: [], busy: false, session: null })
 /** Not sent yet. Outlives the chat panel, which closes when the user looks at another tab. */
@@ -63,7 +64,7 @@ export function sendMessage(text: string): void {
   asked = agentKey()
   // A chat from before the choice of agents belongs to Claude.
   const session = (chat.get().agent ?? 'claude') === asked ? chat.get().session : null
-  chat.set({ busy: true })
+  chat.set({ busy: true, asked: settings().agent.kind })
   // The browser lists fonts only right after a click or a key, and Claude can ask later.
   loadLocalFonts().catch(() => {})
   window.api.chatSend(`${text.trim()}\n\n${editorContext()}`, session).catch((e: Error) => {

@@ -55,3 +55,10 @@ test('an agent that does not start leaves the chat of the other one', () => {
   sendMessage('Hi')
   expect(sent).toEqual([null, null, 'claude-a'])
 })
+
+test('the chat names the agent that got the message, not a newly chosen one', () => {
+  choose('codex')
+  sendMessage('Hi')
+  choose('claude')
+  expect(chat.get()).toMatchObject({ busy: true, asked: 'codex' })
+})

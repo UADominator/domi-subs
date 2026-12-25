@@ -74,7 +74,7 @@ export function Side() {
       {blocks.map((b, i) => {
         const Panel = PANELS[b.tab][1]
         return (
-          <Fragment key={b.tabs.join()}>
+          <Fragment key={b.id}>
             {i > 0 && <Splitter direction="row" onDrag={(e) => {
               const [upper, lower] = [e.currentTarget.previousElementSibling!, e.currentTarget.nextElementSibling!].map((el) => el.getBoundingClientRect())
               const height = lower.bottom - upper.top

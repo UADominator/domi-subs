@@ -1,11 +1,19 @@
 import { expect, test } from 'vitest'
 import { type Line, parseAss } from '../src/shared/document'
 import {
-  centred, colorOf, drawShape, edgeOf, hasClip, readShape, redrawShape, resizeShape, shapesOf, turn, withAngle, withColor, withEdge, withoutClip
+  centred, colorOf, drawShape, edgeOf, hasClip, isStriped, layerStep, readShape, redrawShape, resizeShape, shapesOf, turn, withAngle, withColor, withEdge, withoutClip
 } from '../src/shared/shapes'
+import { baseOf } from '../src/shared/signs'
+import { gripPoint, reshaped, shapeAt } from '../src/renderer/src/components/ShapeFrame'
 import { ass } from './helpers'
 
 const doc = (...texts: string[]) => parseAss(ass(...texts.map((t) => `Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,${t}`)))
+/** [start, end, text] in milliseconds. */
+const parts = (...all: [number, number, string][]) => {
+  const { lines } = doc(...all.map(([, , text]) => text))
+  return { lines: lines.map((l, i) => ({ ...l, start: all[i][0], end: all[i][1], text: l.text.includes(' l ') ? l.text : l.text + drawShape('rect', 400, 200) })) }
+}
+const RECT = '\\an7\\pos(500,400)\\p1'
 const { head } = doc('x')
 const line = (text: string): Line => doc(text).lines[0]
 const BOX = 'm 100 60 l 300 60 300 160 100 160'
@@ -39,7 +47,7 @@ test('a real blurred band can be resized, recoloured and freed of its clip', () 
   expect(readShape(l, head)).toMatchObject({ center: { x: 960, y: 559 }, width: 1400, height: 88, kind: null })
   expect(colorOf(l, head, 'fill')).toEqual({ color: '#FEF6FA', opacity: 1 - 32 / 255 })
   expect(edgeOf(l, head, 'blur')).toBe(36)
-  const wide = resizeShape(l, head, { width: 700, height: 176 }, { x: 10, y: 0 })
+  const wide = resizeShape(l, head, { x: 0.5, y: 2 }, { x: 10, y: 0 })
   expect(readShape(wide, head)).toMatchObject({ center: { x: 970, y: 559 }, width: 700, height: 176 })
   expect(wide.text).toContain('\\clip(490,423,1450,695)')
   expect(hasClip(withoutClip(wide))).toBe(false)
@@ -54,21 +62,117 @@ test('own forms are recognised, and a rounded one keeps its radius after a resiz
   expect(readShape(make(drawShape('ellipse', 301, 77)), head)?.kind).toBe('ellipse')
   const round = make(drawShape('round', 300, 100, 20))
   expect(readShape(round, head)).toMatchObject({ kind: 'round', radius: 20 })
-  expect(readShape(resizeShape(round, head, { width: 600, height: 80 }), head)).toMatchObject({ kind: 'round', radius: 20, width: 600, height: 80 })
-  expect(readShape(redrawShape(round, head, 'rect', 0), head)).toMatchObject({ kind: 'rect', width: 300, height: 100 })
+  expect(readShape(resizeShape(round, head, { x: 2, y: 0.8 }), head)).toMatchObject({ kind: 'round', radius: 20, width: 600, height: 80 })
+  expect(readShape(redrawShape(round, 'rect', 0), head)).toMatchObject({ kind: 'rect', width: 300, height: 100 })
   expect(readShape(withAngle(round, 30), head)?.angle).toBe(30)
 })
 
 test('a drawing of the video changes in the original too', () => {
   const l: Line = { ...line('x'), text: '', orig: `{\\an7\\pos(500,400)\\p1}${drawShape('rect', 100, 50)}` }
-  const next = resizeShape(l, head, { width: 200, height: 50 })
+  const next = resizeShape(l, head, { x: 2, y: 1 })
   expect(next.text).toBe('')
   expect(readShape(next, head)?.width).toBe(200)
 })
 
 test('different drawings of one group are different shapes', () => {
-  const { lines } = doc(`{\\p1}${BOX}`, `{\\p1}${BOX}`, '{\\p1}m 0 0 l 5 0 5 5')
-  expect(shapesOf(lines).map((s) => s.length)).toEqual([2, 1])
+  const { lines } = parts([0, 100, `{\\p1}${BOX}`], [100, 200, `{\\p1}${BOX}`], [0, 100, '{\\p1}m 0 0 l 5 0 5 5'])
+  expect(shapesOf(lines, head).map((s) => s.length)).toEqual([2, 1])
+})
+
+test('equal drawings at one time are different shapes, and layers of one drawing are not', () => {
+  const sizes = (lines: Line[]): number[] => shapesOf(lines, head).map((s) => s.length)
+  const at = (x: number, more = ''): string => `{\\an7\\pos(${x},300)${more}\\p1}${BOX}`
+  expect(sizes(doc(at(300), at(300)).lines)).toEqual([1, 1])
+  const layers = doc(at(300), at(300)).lines.map((l, i) => ({ ...l, layer: String(i) }))
+  expect(sizes(layers)).toEqual([2])
+  expect(sizes(doc(at(300), at(900)).lines.map((l, i) => ({ ...l, layer: String(i) })))).toEqual([1, 1])
+  expect(sizes(doc(at(300, '\\clip(0,0,9,9)'), at(300, '\\clip(0,9,9,18)')).lines)).toEqual([2])
+  const { lines } = parts([0, 40, at(300)], [0, 40, at(900)], [40, 80, at(890)], [40, 80, at(310)])
+  expect(shapesOf(lines, head)).toEqual([[lines[0], lines[3]], [lines[1], lines[2]]])
+})
+
+test('a new shape does not take the next frame of another one', () => {
+  const at = (x: number): string => `{\\an7\\pos(${x},300)\\p1}${BOX}`
+  const { lines } = parts([0, 40, at(300)], [40, 80, at(900)], [40, 80, at(310)])
+  expect(shapesOf(lines, head)).toEqual([[lines[0], lines[2]], [lines[1]]])
+  const layered = lines.map((l, i) => ({ ...l, layer: i === 1 ? '1' : '0' }))
+  expect(shapesOf(layered, head)).toEqual([[layered[0], layered[2]], [layered[1]]])
+})
+
+test('an equal drawing at another place after a pause is a different shape', () => {
+  const at = (x: number): string => `{\\an7\\pos(${x},${x})\\p1}${BOX}`
+  const { lines } = parts([0, 1000, at(300)], [4000, 5000, at(900)])
+  expect(shapesOf(lines, head)).toHaveLength(2)
+})
+
+test('parts with different animated clips are one shape', () => {
+  const half = (to: string): string => `{\\an7\\pos(500,300)\\clip(500,0,500,1080)\\t(\\clip(${to}))\\p1}${BOX}`
+  expect(shapesOf(doc(half('0,0,500,1080'), half('500,0,1000,1080')).lines, head)).toHaveLength(1)
+})
+
+test('a shape stays whole after a new layer number', () => {
+  const at = (more = ''): string => `{\\an7\\pos(300,300)${more}\\p1}${BOX}`
+  const layers = doc(at(), at()).lines.map((l, i) => ({ ...l, layer: String(i + 1) }))
+  const moved = (to: number): Line[] => layers.map((l) => ({ ...l, layer: String(Number(l.layer) + layerStep(layers, to)) }))
+  expect(moved(5).map((l) => l.layer)).toEqual(['5', '6'])
+  expect(shapesOf(moved(5), head)).toHaveLength(1)
+  const reversed = [...layers].reverse()
+  expect(layerStep(reversed, 0)).toBe(-1)
+})
+
+test('strips with different clips at one time are a gradient, frames and equal clips are not', () => {
+  const at = (clip: string): string => `{\\an7\\pos(300,300)\\clip(${clip})\\p1}${BOX}`
+  expect(isStriped(parts([0, 40, at('0,0,9,9')], [0, 40, at('0,9,9,18')]).lines)).toBe(true)
+  expect(isStriped(parts([0, 90, at('0,0,9,9')], [10, 20, at('0,0,9,9')], [30, 60, at('0,9,9,18')]).lines)).toBe(true)
+  expect(isStriped(parts([0, 40, at('0,0,9,9')], [40, 80, at('0,9,9,18')]).lines)).toBe(false)
+  expect(isStriped(parts([0, 40, at('0,0,9,9')], [0, 40, at('0,0,9,9')]).lines)).toBe(false)
+})
+
+test('an animated clip of a moving shape follows the size at the end of the animation', () => {
+  const l = line(`{\\an7\\move(100,300,900,300)\\clip(0,250,200,350)\\t(\\clip(800,250,1000,350))\\p1}${drawShape('rect', 200, 100)}`)
+  expect(resizeShape(l, head, { x: 2, y: 1 }).text).toContain('\\clip(-100,250,300,350)\\t(\\clip(700,250,1100,350))')
+})
+
+test('a new size and a turn keep the scale and the angle of each part', () => {
+  const grow = parts([0, 1000, `{${RECT}\\t(\\fscx200\\fscy200)}`], [1000, 2000, `{${RECT}\\fscx200\\fscy200\\t(\\fscx100\\fscy100)}`]).lines
+  const shape = shapeAt(grow, 500, head)!
+  expect(shape).toMatchObject({ width: 600, height: 300 })
+  const next = reshaped(shape, { x: 1, y: 0 }, { x: 1100, y: 400 }, 500, head, false)
+  expect(shapesOf(next, head)).toHaveLength(1)
+  expect(next.map((l) => readShape(l, head)!.drawn.width)).toEqual([600, 600])
+
+  const spin = parts([0, 40, `{${RECT}\\frz0}`], [40, 80, `{${RECT}\\frz10}`], [80, 120, `{${RECT}\\frz20}`]).lines
+  const turned = reshaped(shapeAt(spin, 50, head)!, null, { x: 0, y: 400 }, 50, head, false)
+  expect(turned.map((l) => baseOf(l, head).angle)).toEqual([80, 90, 100])
+})
+
+test('a thin line shape keeps its height when only the width changes', () => {
+  const l = line(`{\\an7\\pos(500,400)\\p1}${drawShape('rect', 500, 2)}`)
+  const shape = shapeAt([l], 1500, head)!
+  const grip = { x: 1, y: 0 }
+  const from = gripPoint(shape, grip)
+  const next = reshaped(shape, grip, { x: from.x + 100, y: from.y }, 1500, head, false)[0]
+  expect(readShape(next, head)).toMatchObject({ width: 600, height: 2, center: { x: 550, y: 400 } })
+})
+
+test.each(['\\t(\\fscx100\\fscy100)', '\\t(0,500,\\fscx100\\fscy100)'])('a shape that grows from nothing with %s has its size', (animation) => {
+  const l = line(`{\\an7\\pos(500,400)\\fscx0\\fscy0${animation}\\p1}${drawShape('rect', 200, 100)}`)
+  const { width, height } = shapeAt([l], 2999, head)!
+  expect(Math.abs(width - 200) + Math.abs(height - 100)).toBeLessThan(1)
+  const next = reshaped(shapeAt([l], 1000, head)!, { x: 1, y: 1 }, { x: 600, y: 500 }, 1000, head, true)[0]
+  expect(next.text).toBe(l.text)
+})
+
+test('a clip follows the size in animations and on a turned shape, and all of it can go', () => {
+  const make = (tags: string): Line => line(`{\\an7\\pos(500,400)${tags}\\p1}${drawShape('rect', 400, 200)}`)
+  const reveal = make('\\clip(300,300,300,500)\\t(\\clip(300,300,700,500))')
+  const wide = resizeShape(reveal, head, { x: 2, y: 1 })
+  expect(wide.text).toContain('\\clip(100,300,100,500)\\t(\\clip(100,300,900,500))')
+  expect(resizeShape(make('\\frz90\\clip(400,200,600,600)'), head, { x: 2, y: 1 }).text).toContain('\\clip(400,0,600,800)')
+  expect(hasClip(make('\\t(\\clip(1,2,3,4))'))).toBe(true)
+  const free = withoutClip(make('\\clip(1,2,3,4)\\t(\\clip(5,6,7,8)\\fscx50)'))
+  expect(hasClip(free)).toBe(false)
+  expect(free.text).toContain('\\t(\\fscx50)')
 })
 
 test('a positive angle turns against the clock', () => {

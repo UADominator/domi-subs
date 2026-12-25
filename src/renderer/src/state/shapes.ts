@@ -15,19 +15,20 @@ const NEW_RADIUS = 0.2
 const PADDING = { x: 0.4, y: 0.12 }
 const BACKGROUND = { color: '#000000', opacity: 0.7 }
 
-const TAGS = '\\an7\\pos(0,0)\\bord0\\shad0\\p1'
+/** Without the scale of the text style. */
+const TAGS = '\\an7\\pos(0,0)\\fscx100\\fscy100\\bord0\\shad0\\p1'
 
 function shapeLine(patch: Partial<Line>, kind: ShapeKind, width: number, height: number, radius: number): Line {
   return newLine({ ...patch, text: `{${TAGS}}${drawShape(kind, width, height, radius)}` })
 }
 
-/** In the middle of the frame, for the time of the selected line. */
 export function addShape(kind: ShapeKind): void {
   const { width, height } = playRes(editor.get().doc.head)
   const near = activeLine()
-  const now = Math.round(player.time())
+  const now = player.time()
+  const start = player.frameStart()
   const isNow = near && near.start <= now && now < near.end
-  const time = isNow ? { start: near.start, end: near.end } : { start: now, end: now + DEFAULT_MS }
+  const time = isNow ? { start: near.start, end: near.end } : { start, end: start + DEFAULT_MS }
   const [w, h] = [Math.round(width * NEW_SIZE.width), Math.round(height * NEW_SIZE.height)]
   const line = shapeLine({ ...time, style: near?.style ?? styleName() }, kind, w, h, h * NEW_RADIUS)
   const placed = withPath(line, { from: { x: width / 2, y: height / 2 }, to: null, times: [] })
@@ -58,20 +59,20 @@ function textSize(l: Line, head: string): { width: number; height: number; fontS
   return { width: Math.min(free, Math.max(...widths)), height: (count * fontSize * scaleY) / 100, fontSize: (fontSize * scaleY) / 100 }
 }
 
-/** The text that gets a background: null when the selected line has none. */
+/** null when the selected line has no text. */
 export function textForBackground(): Line | null {
   const line = activeLine()
   return line && !isShape(line) && splitPrefix(shownText(line), line.orig ?? line.text)[1].replace(/\{[^}]*\}|\\[Nnh]|\s/g, '') ? line : null
 }
 
-/** Behind the selected text. It follows the position, the motion and the fades of the text. */
+/** Follows the position, the motion and the fades of the text. */
 export function addBackground(): void {
   const line = textForBackground()
   if (!line) return
   const { head } = editor.get().doc
   const group = groupOf(line.id)?.lines ?? [line]
   const layers = layersOf(group)
-  const parts = layers?.[0] ?? [{ ...line, start: Math.min(...group.map((l) => l.start)), end: Math.max(...group.map((l) => l.end)) }]
+  const parts = layers?.find((row) => row.some((l) => l.id === line.id)) ?? [{ ...line, start: Math.min(...group.map((l) => l.start)), end: Math.max(...group.map((l) => l.end)) }]
   const size = textSize(line, head)
   const [width, height] = [size.width + size.fontSize * PADDING.x * 2, size.height + size.fontSize * PADDING.y * 2]
   const low = Math.min(...group.map((l) => Number(l.layer) || 0))

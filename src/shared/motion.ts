@@ -43,7 +43,7 @@ export function layersOf(lines: Line[]): Line[][] | null {
 interface Animation { times: number[]; accel: number; tags: Tag[] }
 
 /** \t(tags), \t(accel,tags), \t(from,to,tags) or \t(from,to,accel,tags) */
-function readAnimation({ value }: Tag, length: number): Animation {
+export function readAnimation({ value }: Tag, length: number): Animation {
   const at = value.indexOf('\\')
   const given = numbers(value.slice(0, Math.max(0, at)))
   return {
@@ -169,7 +169,7 @@ export function changeKeys(layers: Line[][], head: string, change: (keys: Key[])
 const LOOK_OF_TAG: Record<string, 'scaleX' | 'scaleY' | 'angle'> = { fscx: 'scaleX', fscy: 'scaleY', frz: 'angle', fr: 'angle' }
 
 /** With the animations that are not a part of the points. */
-function animatedLook(line: Line, look: Key, head: string): Key {
+export function animatedLook(line: Line, look: Key, head: string): Key {
   const length = line.end - line.start
   const next = { ...look }
   for (const { times: [from, to], accel, tags } of readMotion(line, head).animations) {
@@ -186,7 +186,7 @@ function animatedLook(line: Line, look: Key, head: string): Key {
   return next
 }
 
-const withoutAnimated = (line: Line, isDropped: (name: string) => boolean): Line => editTags(line, (tags) => tags.flatMap((t) => {
+export const withoutAnimated = (line: Line, isDropped: (name: string) => boolean): Line => editTags(line, (tags) => tags.flatMap((t) => {
   const at = t.name === 't' ? t.value.indexOf('\\') : -1
   if (at < 0) return [t]
   const kept = readTags(t.value.slice(at, -1)).filter((inner) => !isDropped(inner.name))

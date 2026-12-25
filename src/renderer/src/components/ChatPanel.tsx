@@ -6,7 +6,7 @@ import { useSettings } from '../state/settings'
 import { IconButton, Menu, MenuItem } from './ui'
 
 export function ChatPanel() {
-  const { messages, busy } = chat.use()
+  const { messages, busy, asked } = chat.use()
   const { claude, agent } = useSettings()
   const name = AGENT_NAMES[agent.kind]
   const { text } = draft.use()
@@ -21,7 +21,7 @@ export function ChatPanel() {
     <div className="panel chat">
       <div className="messages">
         {messages.map((m, i) => m.text.trim() && <div key={i} className={`message ${m.from}`}>{m.text.trim()}</div>)}
-        {busy && <div className="message tool">{name} працює…</div>}
+        {busy && <div className="message tool">{AGENT_NAMES[asked ?? agent.kind]} працює…</div>}
         <div ref={end} />
       </div>
       <div className="compose">

@@ -3,24 +3,31 @@
 export const TABS = ['episodes', 'chat', 'glossary', 'fragments', 'signs', 'styles'] as const
 export type Tab = (typeof TABS)[number]
 
-/** "size" is the share of the height. */
-export interface Block { tabs: Tab[]; tab: Tab; size: number }
+/** "size" is the share of the height. "id" stays when the tabs change. */
+export interface Block { id: number; tabs: Tab[]; tab: Tab; size: number }
 
 /** A place in the tabs of a block, or a new block before the block with this number. */
 export type Target = { block: number; at: number } | { before: number }
 
-export const oneBlock = (tab: Tab): Block[] => [{ tabs: [...TABS], tab, size: 1 }]
+export const oneBlock = (tab: Tab): Block[] => [{ id: 0, tabs: [...TABS], tab, size: 1 }]
+
+/** The other blocks take the place of an empty one. */
+function withoutEmpty(blocks: Block[]): Block[] {
+  const kept = blocks.filter((b) => b.tabs.length)
+  const all = kept.reduce((sum, b) => sum + b.size, 0)
+  return kept.map((b) => ({ ...b, size: b.size / all }))
+}
 
 /** Stored blocks can miss a tab of a newer version, or have one that is gone. */
 export function checkedBlocks(blocks: Block[] | undefined, tab: Tab): Block[] {
   const seen = new Set<Tab>()
-  const known = (Array.isArray(blocks) ? blocks : []).flatMap((b) => {
+  const known = (Array.isArray(blocks) ? blocks : []).flatMap((b, id) => {
     const tabs = b.tabs.filter((t) => TABS.includes(t) && !seen.has(t) && seen.add(t))
-    return tabs.length ? [{ tabs, tab: tabs.includes(b.tab) ? b.tab : tabs[0], size: b.size > 0 ? b.size : 1 }] : []
+    return tabs.length ? [{ id, tabs, tab: tabs.includes(b.tab) ? b.tab : tabs[0], size: b.size > 0 ? b.size : 1 }] : []
   })
   if (!known.length) return oneBlock(TABS.includes(tab) ? tab : 'chat')
   const missing = TABS.filter((t) => !seen.has(t))
-  return known.map((b, i) => (i ? b : { ...b, tabs: [...b.tabs, ...missing] }))
+  return withoutEmpty(known).map((b, i) => (i ? b : { ...b, tabs: [...b.tabs, ...missing] }))
 }
 
 export const withOpenTab = (blocks: Block[], tab: Tab): Block[] => blocks.map((b) => (b.tabs.includes(tab) ? { ...b, tab } : b))
@@ -36,15 +43,15 @@ export function withMovedTab(blocks: Block[], tab: Tab, target: Target): Block[]
     return { ...b, tabs, tab: b.tab === tab ? tabs[Math.min(b.tabs.indexOf(tab), tabs.length - 1)] : b.tab }
   })
   if ('before' in target) {
-    // The new block takes half of the block that it was dropped on.
     const near = Math.min(target.before, left.length - 1)
     const size = isAlone ? blocks[from].size : left[near].size / 2
     const fitted = isAlone ? left : left.map((b, i) => (i === near ? { ...b, size } : b))
-    return [...fitted.slice(0, target.before), { tabs: [tab], tab, size }, ...fitted.slice(target.before)].filter((b) => b.tabs.length)
+    const id = isAlone ? blocks[from].id : Math.max(...blocks.map((b) => b.id)) + 1
+    return withoutEmpty([...fitted.slice(0, target.before), { id, tabs: [tab], tab, size }, ...fitted.slice(target.before)])
   }
   const old = blocks[from].tabs.indexOf(tab)
   const at = target.block === from && old < target.at ? target.at - 1 : target.at
-  return left.map((b, i) => (i === target.block ? { ...b, tabs: [...b.tabs.slice(0, at), tab, ...b.tabs.slice(at)], tab } : b)).filter((b) => b.tabs.length)
+  return withoutEmpty(left.map((b, i) => (i === target.block ? { ...b, tabs: [...b.tabs.slice(0, at), tab, ...b.tabs.slice(at)], tab } : b)))
 }
 
 /** Moves the border under the block. "share" is the part of both blocks that the upper one takes. */

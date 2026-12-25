@@ -17,6 +17,16 @@ test('tabs change their order and go to blocks of their own', () => {
   expect(withMovedTab(three, 'chat', { before: 3 })).toBe(three)
 })
 
+test('the blocks always fill the panel, and a block stays the same when its tabs change', () => {
+  const two = withMovedTab(oneBlock('episodes'), 'chat', { before: 1 })
+  expect(withMovedTab(two, 'chat', { block: 0, at: 0 }).map((b) => b.size)).toEqual([1])
+  expect(checkedBlocks([{ ...two[0], size: 0.5 }], 'chat').map((b) => b.size)).toEqual([1])
+  expect(withMovedTab(two, 'styles', { block: 0, at: 0 }).map((b) => b.id)).toEqual(two.map((b) => b.id))
+  const three = withMovedTab(two, 'signs', { before: 0 })
+  expect(new Set(three.map((b) => b.id)).size).toBe(3)
+  expect(three.slice(1).map((b) => b.id)).toEqual(two.map((b) => b.id))
+})
+
 test('every tab can have its own block', () => {
   const all = TABS.slice(1).reduce((blocks, t) => withMovedTab(blocks, t, { before: blocks.length }), oneBlock('chat'))
   expect(all).toHaveLength(6)

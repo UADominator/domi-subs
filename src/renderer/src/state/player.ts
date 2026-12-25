@@ -9,6 +9,8 @@ export const player = {
   resumeAt: 0,
 
   time(): number { return (this.el?.currentTime ?? 0) * 1000 },
+  /** Where the frame on screen begins, in the 10 ms steps of .ass: a line from here is already in the picture. */
+  frameStart(): number { return Math.floor((Math.floor((this.time() * this.fps) / 1000 + 0.01) * 100) / this.fps) * 10 },
   seek(ms: number): void {
     this.stopAt = null
     this.watched = null
