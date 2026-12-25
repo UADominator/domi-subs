@@ -2,7 +2,7 @@ import type { Command } from '../../../shared/settings'
 import { activeLine, copySelected, deleteSelected, pasteText, redo, select, setEnd, setStart, setStatus, targetLines, undo } from './editor'
 import { attempt, notify } from './notice'
 import { player } from './player'
-import { layout } from './layout'
+import { layout, type PlayMode } from './layout'
 import { save } from './project'
 import { hasModifier, keyLabel, keyName } from './keys'
 import { currentIndex, rows } from './rows'
@@ -45,6 +45,21 @@ const toggleFullscreen = attempt(async () => {
   await document.documentElement.requestFullscreen()
 })
 
+const MODE_ON: Record<PlayMode, string> = { free: 'У кінці рядка: продовжити', stop: 'У кінці рядка: зупинити', loop: 'У кінці рядка: повторювати' }
+
+/** The second press turns the mode off. */
+function toggleMode(mode: PlayMode): void {
+  const playMode = layout.get().playMode === mode ? 'free' : mode
+  layout.set({ playMode })
+  notify(MODE_ON[playMode])
+}
+
+function toggleFollow(): void {
+  const follow = !layout.get().follow
+  layout.set({ follow })
+  notify(follow ? 'Рядок, який відтворюється, виділяється' : 'Рядок, який відтворюється, не виділяється')
+}
+
 export const COMMANDS: Record<Command, () => void> = {
   save: attempt(save),
   undo,
@@ -72,7 +87,10 @@ export const COMMANDS: Record<Command, () => void> = {
   replace: () => replaceBar.set({ open: !replaceBar.get().open }),
   delete: deleteSelected,
   deselect: () => select([]),
-  fullscreen: toggleFullscreen
+  fullscreen: toggleFullscreen,
+  loop: () => toggleMode('loop'),
+  stop: () => toggleMode('stop'),
+  follow: toggleFollow
 }
 
 /** "Готово (Ctrl+Enter)" for a tooltip. */
@@ -94,7 +112,7 @@ const NOT_WHILE_TYPING = new Set<Command>(['frameBack', 'frameForward', 'delete'
 
 /** The others change lines that are not visible in full screen. */
 const IN_FULLSCREEN = new Set<Command>([
-  'fullscreen', 'play', 'replay', 'back', 'forward', 'frameBack', 'frameForward', 'previous', 'next', 'previousHere', 'nextHere', 'save'
+  'fullscreen', 'play', 'replay', 'back', 'forward', 'frameBack', 'frameForward', 'previous', 'next', 'previousHere', 'nextHere', 'save', 'loop', 'stop', 'follow'
 ])
 
 /** For the menu. The keys use the copy and paste events of the browser instead. */
@@ -116,6 +134,8 @@ export function handleKey(e: KeyboardEvent): void {
     COMMANDS.fullscreen()
     return
   }
+  // The keys work for the video again.
+  if (name === 'Escape' && isTextField(e.target)) { (e.target as HTMLElement).blur(); return }
   const command = (Object.keys(COMMANDS) as Command[]).find((c) => settings().hotkeys[c].includes(name))
   if (!command) return
   if (isTextField(e.target) && (!hasModifier(e) || NOT_WHILE_TYPING.has(command))) return

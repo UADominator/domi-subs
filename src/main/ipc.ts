@@ -6,6 +6,7 @@ import type { Fragment } from '../shared/fragment'
 import { formatTime } from '../shared/time'
 import { parseCsv, type Term, toCsv } from '../shared/glossary'
 import { findBurnedText } from './burned'
+import * as acp from './acp'
 import * as claude from './claude'
 import { cancelExport, exportClip, exportVideo } from './export'
 import type { Settings } from '../shared/settings'
@@ -91,8 +92,8 @@ const callTool = (name: string, args: unknown): Promise<ToolResult> => new Promi
 })
 
 const handlers: Record<string, (...args: any[]) => unknown> = {
-  saveSettings: (s: Settings) => { saveSettings(s); sendToPage('settings', settings()) },
-  resetSettings: () => { resetSettings(); sendToPage('settings', settings()) },
+  saveSettings: (s: Settings) => { saveSettings(s); acp.endUnused(); sendToPage('settings', settings()) },
+  resetSettings: () => { resetSettings(); acp.endUnused(); sendToPage('settings', settings()) },
   prompt: systemPrompt,
   savePrompt,
   pickFolder: async (near?: string) => {
@@ -160,8 +161,8 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
   suggest: spell.suggest,
   addWord: async (word: string) => { await spell.addWord(word); sendToPage('spellReady') },
 
-  chatSend: (text: string, session: string | null) => claude.send(text, session, (e) => sendToPage('chat', e), callTool),
-  chatStop: claude.stop
+  chatSend: (text: string, session: string | null) => (settings().agent.kind === 'claude' ? claude : acp).send(text, session, (e) => sendToPage('chat', e), callTool),
+  chatStop: () => { claude.stop(); acp.stop() }
 }
 
 export function registerIpc(): void {

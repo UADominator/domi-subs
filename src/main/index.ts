@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { app, dialog, Menu, session } from 'electron'
+import * as acp from './acp'
 import * as claude from './claude'
 import { cancelExport, exportEnd } from './export'
 import { fileFrom, openInPage, registerIpc } from './ipc'
@@ -14,7 +15,9 @@ const ALLOWED = ['fullscreen', 'local-fonts', 'clipboard-sanitized-write', 'clip
 /** The settings files can be edited in another program: coming back to the window applies the changes. */
 function reloadSettings(): void {
   try {
-    if (loadSettings()) sendToPage('settings', settings())
+    if (!loadSettings()) return
+    acp.endUnused()
+    sendToPage('settings', settings())
   } catch (e) {
     sendToPage('settingsError', (e as Error).message)
   }
@@ -45,7 +48,7 @@ void app.whenReady().then(() => {
   registerIpc()
   createWindow()
   window().on('focus', reloadSettings)
-  window().on('closed', () => { claude.stop(); cancelExport() })
+  window().on('closed', () => { claude.stop(); acp.stop(); cancelExport() })
   app.on('second-instance', (_e, argv, folder) => {
     if (window().isDestroyed()) return
     if (window().isMinimized()) window().restore()
@@ -56,5 +59,5 @@ void app.whenReady().then(() => {
   spell.load().then(() => sendToPage('spellReady')).catch((e) => console.error('Spellchecker:', e))
   cleanCache().catch((e) => console.error('Cache:', e))
 })
-// A cancelled export still has to delete its unfinished files.
-app.on('window-all-closed', () => { void exportEnd().then(() => app.quit()) })
+// A cancelled export still has to delete its unfinished files, and an agent outlives the app.
+app.on('window-all-closed', () => { void Promise.all([exportEnd(), acp.endAgent()]).then(() => app.quit()) })

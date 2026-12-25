@@ -2,10 +2,11 @@ import { formatTime } from '../../../shared/time'
 import { editor } from './editor'
 import { loadLocalFonts } from './fonts'
 import { player } from './player'
+import { settings } from './settings'
 import { createStore } from './store'
 
 export interface Message { from: 'user' | 'claude' | 'tool' | 'error'; text: string }
-export interface ChatState { messages: Message[]; busy: boolean; session: string | null }
+export interface ChatState { messages: Message[]; busy: boolean; session: string | null; /** Owner of the session. */ agent?: string }
 
 export const chat = createStore<ChatState>({ messages: [], busy: false, session: null })
 /** Not sent yet. Outlives the chat panel, which closes when the user looks at another tab. */
@@ -31,8 +32,11 @@ function add(from: Message['from'], text: string): void {
   }
 }
 
+/** Agent of the last message. Owns the session only after its start: a failed agent must not end the chat of another one. */
+let asked: string | undefined
+
 window.api.onChat((e) => {
-  if (e.type === 'session') chat.set({ session: e.id })
+  if (e.type === 'session') chat.set({ session: e.id, agent: asked })
   else if (e.type === 'text') add('claude', e.text)
   else if (e.type === 'tool') add('tool', TOOL_LABELS[e.name] ?? e.name)
   else if (e.type === 'done') chat.set({ busy: false })
@@ -42,6 +46,9 @@ window.api.onChat((e) => {
     add('error', e.message)
   }
 })
+
+/** Another agent cannot continue the session. */
+const agentKey = (): string => { const { kind, command } = settings().agent; return kind === 'custom' ? command : kind }
 
 function editorContext(): string {
   const { doc, selected } = editor.get()
@@ -53,10 +60,13 @@ function editorContext(): string {
 export function sendMessage(text: string): void {
   if (chat.get().busy || !text.trim()) return
   add('user', text.trim())
+  asked = agentKey()
+  // A chat from before the choice of agents belongs to Claude.
+  const session = (chat.get().agent ?? 'claude') === asked ? chat.get().session : null
   chat.set({ busy: true })
   // The browser lists fonts only right after a click or a key, and Claude can ask later.
   loadLocalFonts().catch(() => {})
-  window.api.chatSend(`${text.trim()}\n\n${editorContext()}`, chat.get().session).catch((e: Error) => {
+  window.api.chatSend(`${text.trim()}\n\n${editorContext()}`, session).catch((e: Error) => {
     add('error', e.message)
     chat.set({ busy: false })
   })

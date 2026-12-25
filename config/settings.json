@@ -45,6 +45,10 @@
     "encoder": "h264_nvenc",
     "quality": 20
   },
+  "agent": {
+    "kind": "claude",
+    "command": ""
+  },
   "claude": {
     "model": "",
     "prompts": [
@@ -74,6 +78,9 @@
     "replace": ["Ctrl+H"],
     "delete": ["Delete"],
     "deselect": ["Ctrl+D"],
-    "fullscreen": ["F11", "F"]
+    "fullscreen": ["F11", "F"],
+    "loop": ["L"],
+    "stop": ["S"],
+    "follow": []
   }
 }

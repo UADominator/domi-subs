@@ -206,12 +206,16 @@ export const markSegment = (name: string, patch: { start?: number; end?: number 
 export const removeSegment = (name: string): void =>
   edit((doc) => ({ ...doc, segments: doc.segments.filter((s) => s.name !== name) }))
 
+export function insertAndSelect(added: Line[], change: (doc: Doc) => Doc = (doc) => doc): void {
+  edit((doc) => { const next = change(doc); return { ...next, lines: insertLines(next.lines, added) } })
+  select(added)
+}
+
 export function addLine(): void {
   const start = Math.round(player.time())
   const near = activeLine()
   const line = newLine({ start, end: start + 2000, style: near?.style ?? 'Default', layer: near?.layer ?? '0' })
-  edit((doc) => ({ ...doc, lines: insertLines(doc.lines, [line]) }))
-  select([line])
+  insertAndSelect([line])
 }
 
 /** A second click on a subtitle finds the line that is already there. */

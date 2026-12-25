@@ -3,11 +3,15 @@ import { z } from 'zod'
 const hotkey = z.array(z.string())
 export const COMMANDS = [
   'save', 'undo', 'redo', 'play', 'replay', 'startHere', 'endHere', 'approve', 'doubt', 'previous', 'next', 'previousHere', 'nextHere',
-  'back', 'forward', 'frameBack', 'frameForward', 'replace', 'delete', 'deselect', 'fullscreen'
+  'back', 'forward', 'frameBack', 'frameForward', 'replace', 'delete', 'deselect', 'fullscreen', 'loop', 'stop', 'follow'
 ] as const
 export type Command = (typeof COMMANDS)[number]
 export const ENCODERS = ['h264_nvenc', 'libx264', 'hevc_nvenc'] as const
 export type Encoder = (typeof ENCODERS)[number]
+/** All except Claude use the Agent Client Protocol. */
+export const AGENTS = ['claude', 'codex', 'antigravity', 'opencode', 'custom'] as const
+export type Agent = (typeof AGENTS)[number]
+export const AGENT_NAMES: Record<Agent, string> = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode', custom: 'Агент' }
 
 const pattern = z.string().refine((s) => { try { return !!new RegExp(s) } catch { return false } }, 'неправильний регулярний вираз')
 
@@ -32,6 +36,8 @@ export const settingsSchema = z.object({
     nameSuffix: z.string(), trackLanguage: z.string(), trackTitle: z.string(), audioBitrate: z.string(),
     encoder: z.enum(ENCODERS), quality: z.number()
   }),
+  agent: z.object({ kind: z.enum(AGENTS), command: z.string() }),
+  /** "model" is only for Claude, the rest is for all agents. */
   claude: z.object({
     model: z.string(), prompts: z.array(z.object({ label: z.string(), text: z.string() })), translateSelected: z.string()
   }),

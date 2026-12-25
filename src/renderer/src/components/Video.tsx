@@ -8,7 +8,7 @@ import { originalPictures } from '../../../shared/tracks'
 import { COMMANDS, hint } from '../state/commands'
 import { addCaught, editor } from '../state/editor'
 import { loadVideoFonts } from '../state/fonts'
-import { layout, type PlayMode } from '../state/layout'
+import { isTabOpen, layout, type PlayMode } from '../state/layout'
 import { attempt, fail, notify } from '../state/notice'
 import { player } from '../state/player'
 import { preview } from '../state/preview'
@@ -136,10 +136,10 @@ function PlayModeMenu() {
     <Menu icon={Repeat} label="Дія в кінці рядка" text={playMode === 'free' ? undefined : MODES[playMode]}>
       <small className="caption">У кінці рядка</small>
       {(Object.keys(MODES) as PlayMode[]).map((m) => (
-        <button key={m} className={`item ${m === playMode ? 'on' : ''}`} aria-pressed={m === playMode} onClick={() => layout.set({ playMode: m })}>{MODES[m]}</button>
+        <button key={m} className={`item ${m === playMode ? 'on' : ''}`} aria-pressed={m === playMode} onClick={() => layout.set({ playMode: m })}>{m === 'free' ? MODES[m] : hint(MODES[m], m)}</button>
       ))}
       <hr />
-      <label className="item" data-keep data-tip="Не діє, поки ви редагуєте переклад"><input type="checkbox" checked={follow} onChange={() => layout.set({ follow: !follow })} />Виділяти рядок, який відтворюється</label>
+      <label className="item" data-keep data-tip="Не діє, поки ви редагуєте переклад"><input type="checkbox" checked={follow} onChange={() => layout.set({ follow: !follow })} />{hint('Виділяти рядок, який відтворюється', 'follow')}</label>
     </Menu>
   )
 }
@@ -171,7 +171,7 @@ function useFullscreen(): { isFull: boolean; isIdle: boolean } {
 export function Video() {
   const { video, tracks } = project.use()
   const { doc } = editor.use()
-  const { volume, muted, tab } = layout.use()
+  const { volume, muted, blocks } = layout.use()
   const { isFull, isIdle } = useFullscreen()
   const el = useRef<HTMLVideoElement>(null)
   const [url, setUrl] = useState<string | null>(null)
@@ -230,7 +230,7 @@ export function Video() {
           onDoubleClick={() => { if (!catching) COMMANDS.fullscreen() }} onLoadedMetadata={onReady}
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => { if (url) playCopy() }} />
         {pictures.length > 0 && <PictureSubtitles pictures={pictures} />}
-        {tab === 'signs' && !catching && !overlay && !isFull && <SignOverlay />}
+        {isTabOpen(blocks, 'signs') && !catching && !overlay && !isFull && <SignOverlay />}
       </div>
       <div className="bar">
         <IconButton icon={SkipBack} label={hint('Попередній рядок', 'previous')} onClick={COMMANDS.previous} />

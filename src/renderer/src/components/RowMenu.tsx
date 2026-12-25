@@ -3,7 +3,7 @@ import { Check, CircleHelp, Clipboard, ClipboardPaste, CopyCheck, Plus, Repeat, 
 import { sendMessage } from '../state/chat'
 import { COMMANDS, copyLines, pasteLines } from '../state/commands'
 import { addLine, keepOriginal, setStatus } from '../state/editor'
-import { layout } from '../state/layout'
+import { openTab } from '../state/layout'
 import { settings } from '../state/settings'
 import { MenuItem } from './ui'
 
@@ -22,11 +22,11 @@ export function RowMenu({ x, y, close }: { x: number; y: number; close: () => vo
     window.addEventListener('keydown', onKey)
     return () => { window.removeEventListener('pointerdown', onDown); window.removeEventListener('wheel', onDown); window.removeEventListener('keydown', onKey) }
   }, [close])
-  const translate = (): void => { layout.set({ tab: 'chat' }); sendMessage(settings().claude.translateSelected) }
+  const translate = (): void => { openTab('chat'); sendMessage(settings().claude.translateSelected) }
   return (
     <div ref={box} className="popup floating" onClick={close}>
       <MenuItem icon={Repeat} onClick={COMMANDS.replay}>Відтворити</MenuItem>
-      <MenuItem icon={Sparkles} onClick={translate}>Перекласти за допомогою Claude</MenuItem>
+      <MenuItem icon={Sparkles} onClick={translate}>Перекласти за допомогою ШІ</MenuItem>
       <hr />
       <MenuItem icon={Check} onClick={() => setStatus('ok')}>Готово</MenuItem>
       <MenuItem icon={CircleHelp} onClick={COMMANDS.doubt}>Сумнівно</MenuItem>

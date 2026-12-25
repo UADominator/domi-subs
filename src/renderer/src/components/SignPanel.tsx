@@ -4,12 +4,14 @@ import type { Line } from '../../../shared/document'
 import { changeKeys, isAnimated, type Key, keyAt, layersOf, lookAt, readLayers, retimeKey, sideOf, withKey } from '../../../shared/motion'
 import { alignmentOf, lookOf, mergeFrames, type SignLook, withAlignment, withLook, tagsOf } from '../../../shared/signs'
 import { playRes } from '../../../shared/styles'
-import { isDrawing, visible } from '../../../shared/tags'
+import { visible } from '../../../shared/tags'
+import { isShape, shapesOf } from '../../../shared/shapes'
 import { activeLine, editLines, editor, mergeSign, replaceSign, targetLines } from '../state/editor'
 import { notify } from '../state/notice'
 import { player } from '../state/player'
 import { useSettings } from '../state/settings'
 import { useVideoTime } from '../state/videoTime'
+import { AddShape, ShapePanel } from './ShapePanel'
 import { IconButton, NumberInput, TimeInput } from './ui'
 
 const FIELDS: [key: keyof SignLook, label: string, unit: string][] = [
@@ -24,7 +26,7 @@ const PLACES = [7, 8, 9, 4, 5, 6, 1, 2, 3]
 /** The part that a new motion covers before the user drags its end. */
 const NEW_MOTION = 0.1
 
-function Motion({ lines, layers }: { lines: Line[]; layers: Line[][] }) {
+export function Motion({ lines, layers }: { lines: Line[]; layers: Line[][] }) {
   const { doc } = editor.use()
   const time = useVideoTime()
   const keys = readLayers(layers, doc.head)[0]
@@ -75,7 +77,8 @@ export function SignPanel() {
   const line = activeLine()
   const lines = useMemo(targetLines, [doc, selected, active])
   const merged = useMemo(() => (lines.length > 1 ? mergeFrames(lines, signs, player.fps).length : lines.length), [lines, signs])
-  if (!line || isDrawing(line.orig ?? line.text)) return <p className="panel empty">Виберіть напис у таблиці або на відео</p>
+  if (!line) return <div className="panel"><AddShape /><p className="empty">Виберіть напис або фігуру в таблиці чи на відео</p></div>
+  if (isShape(line)) return <div className="panel"><AddShape /><ShapePanel lines={shapesOf(lines).find((s) => s.includes(line)) ?? [line]} /></div>
 
   const layers = layersOf(lines)
   // The fade belongs to the first and the last part of an animation.
@@ -87,6 +90,7 @@ export function SignPanel() {
   const isStandard = !tagsOf(line).some((t) => t.name === 'pos' || t.name === 'move')
   return (
     <div className="panel">
+      <AddShape />
       {merged < lines.length && <div className="card">
         <p>Цей напис складається з окремих кадрів: {lines.length}</p>
         <button className="primary" onClick={() => { mergeSign(lines); notify(`Рядків було: ${lines.length}, стало: ${merged}`) }}>

@@ -3,12 +3,14 @@ import type { Line } from '../../../shared/document'
 import { changeKeys, isAnimated, type Key, layersOf, readLayers, withKey } from '../../../shared/motion'
 import { defaultPoint, pathOf, type Point, pointAt, shiftSign, type Snap, snapPoint } from '../../../shared/signs'
 import { getStyles, playRes } from '../../../shared/styles'
-import { isDrawing, visible } from '../../../shared/tags'
+import { centred, isShape, shapesOf } from '../../../shared/shapes'
+import { visible } from '../../../shared/tags'
 import { editor, groupOf, groups, replaceSign, select } from '../state/editor'
 import { player } from '../state/player'
 import { preview } from '../state/preview'
 import { settings } from '../state/settings'
 import { useVideoTime } from '../state/videoTime'
+import { type Grip, type PlacedShape, reshaped, shapeAt, ShapeFrame } from './ShapeFrame'
 
 interface Handle {
   id: string
@@ -21,6 +23,8 @@ interface Handle {
   /** What a drag changes at this time. null = the whole sign moves. */
   time: number | null
 }
+/** A side of a shape, or its rotation. */
+interface Reshape { shape: PlacedShape; grip: Grip; next: Line[] | null }
 interface Drag { handle: Handle | null; from: Point; to: Point; snap: Snap | null }
 
 const RADIUS = 18
@@ -35,12 +39,16 @@ const keysOf = (lines: Line[], head: string): Key[] | null => {
 /** The points of the selected animation, and one point for every sign on screen. */
 function handlesOf(lines: Line[], time: number, isActive: boolean, head: string): Handle[] {
   const line = lines.find((l) => l.start <= time && time < l.end)
-  if (!line || line.comment || isDrawing(line.orig ?? line.text)) return []
+  if (!line || line.comment) return []
   if (!/\\(pos|move)\(/.test(line.text || line.orig || '') && !isActive) return []
   const base = { lines, line }
-  const keys = isActive ? keysOf(lines, head) : null
+  const isDrawn = isShape(line)
+  const keys = isActive ? keysOf(isDrawn ? lines.map((l) => centred(l, head) ?? l) : lines, head) : null
+  const points = (keys ?? []).map((k, i) => ({ ...base, id: `${lines[0].id}-${i}`, at: k, point: i, time: k.time }))
+  // A shape has its own frame.
+  if (isDrawn) return points
   return [
-    ...(keys ?? []).map((k, i) => ({ ...base, id: `${lines[0].id}-${i}`, at: k, point: i, time: k.time })),
+    ...points,
     { ...base, id: String(lines[0].id), at: pointAt(pathOf(line, head), line, time), point: null, time: keys && time }
   ]
 }
@@ -98,16 +106,40 @@ export function SignOverlay() {
   const time = useVideoTime()
   const svg = useRef<SVGSVGElement>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
+  const [reshape, setReshape] = useState<Reshape | null>(null)
   const { width, height } = playRes(doc.head)
   // libass stretches the subtitle frame to the picture: x grows by this much on the screen.
   const stretch = ((useAspect() ?? width / height) * height) / width
   const activeLines = active === null ? undefined : groupOf(active)?.lines
-  const handles = groups().flatMap(({ lines }) => handlesOf(lines, time, lines === activeLines, doc.head))
+  const isActive = (lines: Line[]): boolean => lines.some((l) => l.id === active)
+  /** A small shape stays reachable over a large one, and the selected one over all. */
+  const shapes = groups().flatMap(({ lines }) => (isShape(lines[0]) ? shapesOf(lines) : [])).flatMap((lines) => {
+    const found = shapeAt(lines, time, doc.head)
+    return found ? [found] : []
+  }).sort((a, b) => Number(isActive(a.lines)) - Number(isActive(b.lines)) || b.width * b.height - a.width * a.height)
+  const handles = groups().flatMap(({ lines }) => (isShape(lines[0])
+    ? shapesOf(lines).flatMap((shape) => handlesOf(shape, time, isActive(shape), doc.head))
+    : handlesOf(lines, time, lines === activeLines, doc.head)))
   useEffect(() => () => preview.set({ doc: null }), [])
 
   const pointOf = (e: React.PointerEvent): Point => {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current!.getScreenCTM()!.inverse())
     return { x: p.x / stretch, y: p.y }
+  }
+  const startReshape = (e: React.PointerEvent, shape: PlacedShape, grip: Grip): void => {
+    e.stopPropagation()
+    if (e.button !== 0) return
+    svg.current!.setPointerCapture(e.pointerId)
+    player.el?.pause()
+    setReshape({ shape, grip, next: null })
+  }
+  const show = (old: Line[], next: Line[]): void => {
+    // Only the lines on screen: a long episode must not slow the drag down.
+    const isNow = (l: Line): boolean => l.start <= time && time < l.end
+    const byId = new Map(next.map((l) => [l.id, l]))
+    const kept = doc.lines.filter((l) => isNow(l) && !old.some((o) => o.id === l.id && !byId.has(l.id))).map((l) => byId.get(l.id) ?? l)
+    const known = new Set(doc.lines.map((l) => l.id))
+    preview.set({ doc: { ...doc, lines: [...kept, ...next.filter((l) => !known.has(l.id))].filter(isNow) } })
   }
   /** The sign point sticks to the guides, not the pointer. */
   const update = (e: React.PointerEvent, { handle: grabbed, from }: Drag): Drag => {
@@ -131,17 +163,28 @@ export function SignOverlay() {
     setDrag({ handle: handle && e.shiftKey ? { ...handle, time: null } : handle, from: p, to: p, snap: null })
   }
   const move = (e: React.PointerEvent): void => {
+    if (reshape) {
+      const next = reshaped(reshape.shape, reshape.grip, pointOf(e), time, doc.head, e.shiftKey)
+      setReshape({ ...reshape, next })
+      show(reshape.shape.lines, next)
+      return
+    }
     if (!drag) return
     const next = update(e, drag)
     setDrag(next)
     if (!next.handle?.lines.length || !isRealDrag(next)) return
-    // Only the lines on screen: a long episode must not slow the drag down.
-    const { handle } = next
-    const isNow = (l: Line): boolean => l.start <= time && time < l.end
-    const others = doc.lines.filter((l) => isNow(l) && !handle.lines.includes(l))
-    preview.set({ doc: { ...doc, lines: [...others, ...moved(handle, shift(next), doc.head).filter(isNow)] } })
+    show(next.handle.lines, moved(next.handle, shift(next), doc.head))
   }
   const finish = (e: React.PointerEvent): void => {
+    if (reshape) {
+      const { shape, grip, next } = reshape
+      setReshape(null)
+      preview.set({ doc: null })
+      // The agent can change or delete the lines during a drag.
+      const isSame = shape.lines.every((l) => doc.lines.includes(l))
+      if (next && isSame) replaceSign(shape.lines, reshaped(shape, grip, pointOf(e), time, doc.head, e.shiftKey))
+      return
+    }
     if (!drag) return
     // The last move may not be rendered yet: the end comes from the event.
     const last = update(e, drag)
@@ -159,13 +202,19 @@ export function SignOverlay() {
     const found = handles.filter((h) => h.point === null && isInside(h.at.x, from.x, to.x) && isInside(h.at.y, from.y, to.y))
     if (found.length) select(found.flatMap((h) => h.lines))
   }
-  const cancel = (): void => { setDrag(null); preview.set({ doc: null }) }
+  const cancel = (): void => { setDrag(null); setReshape(null); preview.set({ doc: null }) }
 
   /** During a drag: the whole path as it will be. */
   const shown = !drag?.handle ? handles : handles.filter((h) => h.lines !== drag.handle!.lines)
     .concat(handlesOf(moved(drag.handle, shift(drag), doc.head), time, true, doc.head))
   const dragged = drag?.handle ? { x: drag.handle.at.x + shift(drag).x, y: drag.handle.at.y + shift(drag).y } : { x: 0, y: 0 }
   const path = shown.filter((h) => h.point !== null).map((h) => `${h.at.x * stretch},${h.at.y}`).join(' ')
+  const shownShapes = shapes.map((s) => {
+    const next = reshape?.shape.line.id === s.line.id ? reshape.next
+      : drag?.handle && drag.handle.line.id === s.line.id && drag.handle.point === null ? moved(drag.handle, shift(drag), doc.head) : null
+    return (next && shapeAt(next, time, doc.head)) ?? s
+  })
+  const changing = reshape?.next ? shownShapes.find((s) => s.line.id === reshape.shape.line.id) : undefined
   const { guideX = null, guideY = null } = drag?.snap ?? {}
   return (
     <svg ref={svg} className="signs" viewBox={`0 0 ${width * stretch} ${height}`}
@@ -174,6 +223,11 @@ export function SignOverlay() {
       {guideY !== null && <line className="guide" x1={0} x2={width * stretch} y1={guideY} y2={guideY} />}
       {drag && !drag.handle && <rect className="frame" x={Math.min(drag.from.x, drag.to.x) * stretch} y={Math.min(drag.from.y, drag.to.y)}
         width={Math.abs(drag.to.x - drag.from.x) * stretch} height={Math.abs(drag.to.y - drag.from.y)} />}
+      {shownShapes.map((s, i) => (
+        <ShapeFrame key={shapes[i].line.id} shape={s} stretch={stretch} isActive={isActive(shapes[i].lines)}
+          onMove={(e) => start(e, { id: String(s.line.id), lines: shapes[i].lines, line: shapes[i].line, at: shapes[i].center, point: null, time: shapes[i].isAnimated ? time : null })}
+          onGrip={(e, grip) => startReshape(e, shapes[i], grip)} />
+      ))}
       {path && <polyline points={path} />}
       {shown.map((h) => (
         <g key={h.id}>
@@ -183,6 +237,9 @@ export function SignOverlay() {
         </g>
       ))}
       {drag?.handle && isRealDrag(drag) && <text x={dragged.x * stretch + RADIUS * 1.5} y={dragged.y + RADIUS * 2.5}>{Math.round(dragged.x)}, {Math.round(dragged.y)}</text>}
+      {changing && <text x={changing.center.x * stretch} y={changing.center.y} textAnchor="middle">
+        {reshape!.grip ? `${Math.round(changing.width)} × ${Math.round(changing.height)}` : `${Math.round(changing.angle * 10) / 10}°`}
+      </text>}
     </svg>
   )
 }

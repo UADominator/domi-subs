@@ -5,7 +5,7 @@ import { isDrawing, visible } from '../../../shared/tags'
 import { formatTime } from '../../../shared/time'
 import { type Track, textAt } from '../../../shared/tracks'
 import { COMMANDS, hint, replaceBar } from '../state/commands'
-import { countMatches, editor, replaceText, select, selectedLines, setSelection, toggleSelection } from '../state/editor'
+import { addLine, countMatches, editor, replaceText, select, selectedLines, setSelection, toggleSelection } from '../state/editor'
 import { layout } from '../state/layout'
 import { attempt, notify } from '../state/notice'
 import { addTrack, project, toggleTrack, translateFrom } from '../state/project'
@@ -17,7 +17,7 @@ import { IconButton, Menu, MenuItem } from './ui'
 const ROW_HEIGHT = 40
 const SPARE_ROWS = 6
 const FILTERS: Record<Filter, string> = { all: 'Усі', new: 'Нові', review: 'На перевірку', issues: 'Проблеми' }
-const STATUS_TITLES: Record<Status, string> = { '': 'Без перекладу', ai: 'Перекладено Claude', doubt: 'Сумнівно', ok: 'Готово' }
+const STATUS_TITLES: Record<Status, string> = { '': 'Без перекладу', ai: 'Перекладено ШІ', doubt: 'Сумнівно', ok: 'Готово' }
 
 const cellText = (text: string): string => (isDrawing(text) ? 'Малюнок' : visible(text))
 
@@ -57,7 +57,7 @@ function ReplaceBar() {
 
 function Toolbar() {
   const { doc } = editor.use()
-  const { terms, dictionary } = project.use()
+  const { terms, dictionary, path } = project.use()
   const { filter, query } = view.use()
   const { grouped } = layout.use()
   const settings = useSettings()
@@ -73,6 +73,7 @@ function Toolbar() {
       </div>
       <label className="search"><Search size={15} /><input placeholder="Пошук" value={query} onChange={(e) => view.set({ query: e.target.value })} /></label>
       <span className="space" />
+      <button data-tip="Додати рядок на поточному моменті відео" disabled={!path} onClick={addLine}><Plus size={15} />Рядок</button>
       <TracksMenu />
       <button data-tip={hint('Знайти й замінити', 'replace')} onClick={COMMANDS.replace}><Replace size={15} />Замінити</button>
       <button className={grouped ? 'on' : ''} aria-pressed={grouped} data-tip="Групувати однакові рядки" onClick={() => layout.set({ grouped: !grouped })}><Layers size={15} />Групувати</button>

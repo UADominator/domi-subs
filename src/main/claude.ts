@@ -8,13 +8,13 @@ import { z } from 'zod'
 import type { ChatEvent, ToolResult } from '../shared/api'
 import { settings, systemPrompt } from './settings'
 
-const SERVER = 'subs'
+export const SERVER = 'subs'
 const id = z.number().int()
 const ids = z.array(id).min(1)
 const ms = z.number().min(0)
 const scope = z.enum(['row', 'line']).default('row')
 
-const TOOLS: Record<string, [description: string, input: z.ZodRawShape]> = {
+export const TOOLS: Record<string, [description: string, input: z.ZodRawShape]> = {
   get_state: ['Overview: file, number of rows, progress, segments, selected rows, size of the script frame.', {}],
   get_lines: ['Read rows by number (inclusive). Returns at most 150 rows.', {
     from: z.number().int(), to: z.number().int(), only: z.enum(['all', 'untranslated', 'doubt']).default('all')
@@ -76,6 +76,17 @@ const TOOLS: Record<string, [description: string, input: z.ZodRawShape]> = {
   get_issues: ['List the problems found by the checks: reading speed, tags, glossary, spelling.', {}]
 }
 
+export type CallTool = (name: string, args: unknown) => Promise<ToolResult>
+
+export async function runTool(callTool: CallTool, name: string, args: unknown) {
+  try {
+    const { text, image } = await callTool(name, args)
+    return { content: [{ type: 'text' as const, text }, ...(image ? [{ type: 'image' as const, data: image, mimeType: 'image/jpeg' }] : [])] }
+  } catch (e) {
+    return { content: [{ type: 'text' as const, text: String(e) }], isError: true }
+  }
+}
+
 async function findClaude(): Promise<string> {
   const [name, finder] = process.platform === 'win32' ? ['claude.exe', 'where'] : ['claude', 'which']
   const local = join(homedir(), '.local', 'bin', name)
@@ -89,7 +100,7 @@ let current: AbortController | null = null
 export const stop = (): void => current?.abort()
 
 export async function send(
-  prompt: string, session: string | null, emit: (e: ChatEvent) => void, callTool: (name: string, args: unknown) => Promise<ToolResult>
+  prompt: string, session: string | null, emit: (e: ChatEvent) => void, callTool: CallTool
 ): Promise<void> {
   if (current) throw new Error('Дочекайтеся, доки Claude завершить відповідь')
   const abort = new AbortController()
@@ -97,14 +108,7 @@ export async function send(
   let hasFailed = false
   try {
     const { query, tool, createSdkMcpServer } = await import('@anthropic-ai/claude-agent-sdk')
-    const tools = Object.entries(TOOLS).map(([name, [description, input]]) => tool(name, description, input, async (args) => {
-      try {
-        const { text, image } = await callTool(name, args)
-        return { content: [{ type: 'text' as const, text }, ...(image ? [{ type: 'image' as const, data: image, mimeType: 'image/jpeg' }] : [])] }
-      } catch (e) {
-        return { content: [{ type: 'text' as const, text: String(e) }], isError: true }
-      }
-    }))
+    const tools = Object.entries(TOOLS).map(([name, [description, input]]) => tool(name, description, input, (args) => runTool(callTool, name, args)))
     const messages = query({
       prompt,
       options: {
