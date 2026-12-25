@@ -6,13 +6,20 @@ import { promisify } from 'node:util'
 import { app } from 'electron'
 import { z } from 'zod'
 import type { ChatEvent, ToolResult } from '../shared/api'
+import { MIN_SIZE, SHAPE_KINDS } from '../shared/shapes'
 import { settings, systemPrompt } from './settings'
 
 export const SERVER = 'subs'
 const id = z.number().int()
 const ids = z.array(id).min(1)
 const ms = z.number().min(0)
-const scope = z.enum(['row', 'line']).default('row')
+const color = z.string().regex(/^#[0-9a-f]{6}$/i).describe('#RRGGBB')
+const side = z.number().min(MIN_SIZE)
+const shapeLook = {
+  color: color.optional(), opacity: z.number().min(0).max(1).optional(), blur: z.number().min(0).optional().describe('Softens the edges'),
+  border: z.number().min(0).optional().describe('Width of the outline'), borderColor: color.optional()
+}
+const scope = z.enum(['row', 'shape', 'line']).default('row').describe('"shape" = all lines of the drawing with this id, not the other drawings of its row')
 
 export const TOOLS: Record<string, [description: string, input: z.ZodRawShape]> = {
   get_state: ['Overview: file, number of rows, progress, segments, selected rows, size of the script frame.', {}],
@@ -26,6 +33,25 @@ export const TOOLS: Record<string, [description: string, input: z.ZodRawShape]> 
   get_frame: ['Look at one moment of the video. "none" = the picture without our subtitles, "original" = with the original subtitles, "translation" = with the current translation. Images are expensive: call it only when the text and the references cannot answer the question, or to check a style, position or animation that you changed.', {
     time: ms.describe('Milliseconds. Take a moment inside the line: at its exact start the video can still show the frame before it'), subtitles: z.enum(['none', 'original', 'translation'])
   }],
+  get_colors: ['Read exact colours of the clean video at points of the script frame. Use it to match a sign or a shape to the picture: the colours of an image from get_frame are not exact. The values are right for this file: they allow for its YCbCr Matrix.', {
+    time: ms, points: z.array(z.object({ x: z.number(), y: z.number() })).min(1).max(50)
+  }],
+  read_burned_text: ['Read text that is part of the video picture, and find when it appears and disappears. Works for still, light letters with a dark outline or background, at most 30 seconds in each direction. Changes nothing: add the line with add_lines. The text can have recognition mistakes.', {
+    time: ms.describe('Milliseconds. A moment when the text is fully visible'), x: z.number().describe('A point on a letter, in the script frame'), y: z.number()
+  }],
+  add_shapes: ['Draw shapes, for example to cover a sign in the video. x and y are the middle, all sizes are in the script frame. A higher layer covers a lower one. Returns their ids. Drawings of one style that touch in time are one row. To change the time or layer of one shape, or to delete it, use the tools for lines with the scope "shape". To animate it, use set_animation with the scope "shape".', {
+    items: z.array(z.object({
+      kind: z.enum(SHAPE_KINDS), start: ms, end: ms, x: z.number(), y: z.number(), width: side, height: side, radius: z.number().positive().optional().describe('Only for "round"'),
+      angle: z.number().default(0), layer: z.number().int().min(0).default(0), ...shapeLook
+    }))
+  }],
+  edit_shapes: ['Change drawings. get_details shows their values now. A value that is not given stays as it is. For a moving shape, x, y and angle are for its start, and the whole motion moves with them.', {
+    items: z.array(z.object({
+      id, kind: z.enum(SHAPE_KINDS).optional(), x: z.number().optional(), y: z.number().optional(), width: side.optional(), height: side.optional(),
+      radius: z.number().positive().optional(), angle: z.number().optional(), ...shapeLook
+    }))
+  }],
+  add_background: ['Put a rounded, half-transparent black shape under the text of a line. It gets the size, motion and fades of the text. Change it with edit_shapes.', { id }],
   get_details: ['Read every line of one row with its raw tags, and the animation points of the sign. Times are in milliseconds.', { id }],
   set_timing: ['Change start and end, in milliseconds. "row" = the whole group: a move by an equal step moves all its lines, else only the outer edges change. "line" = only the line with this id.', {
     items: z.array(z.object({ id, start: ms, end: ms, scope }))
@@ -52,8 +78,8 @@ export const TOOLS: Record<string, [description: string, input: z.ZodRawShape]> 
     items: z.array(z.object({ name: z.string(), basedOn: z.string().optional(), fields: z.record(z.string(), z.string()) }))
   }],
   get_fonts: ['Find fonts in the video and in the system by a part of the name.', { query: z.string().default('') }],
-  set_animation: ['Replace the points of a sign, and its fades. Between points the position, scale and rotation change evenly. One point = the sign stands still. A value that is not given stays as it is. Coordinates belong to the script frame, times are milliseconds of the episode.', {
-    id, fadeIn: ms.optional(), fadeOut: ms.optional(),
+  set_animation: ['Replace the points of a sign, and its fades. Between points the position, scale and rotation change evenly. One point = the sign stands still. A value that is not given stays as it is. Coordinates belong to the script frame, times are milliseconds of the episode. "row" = the whole group, "shape" = only the drawing with this id, not the other drawings of its row.', {
+    id, scope: z.enum(['row', 'shape']).default('row'), fadeIn: ms.optional(), fadeOut: ms.optional(),
     points: z.array(z.object({
       time: ms, x: z.number().optional(), y: z.number().optional(), scaleX: z.number().positive().optional(), scaleY: z.number().positive().optional(), angle: z.number().optional()
     })).default([])

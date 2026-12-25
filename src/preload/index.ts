@@ -47,6 +47,7 @@ const api: Api = {
   peaks: call('peaks'),
   catchText: call('catchText'),
   frame: call('frame'),
+  colors: call('colors'),
 
   saveAss: call('saveAss'),
   backup: call('backup'),

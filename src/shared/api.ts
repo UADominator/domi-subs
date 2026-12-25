@@ -1,3 +1,4 @@
+import type { FileMatrix, Matrix } from './document'
 import type { Fragment } from './fragment'
 import type { Term } from './glossary'
 import type { Chapter } from './segments'
@@ -13,6 +14,7 @@ export interface SourceQuality {
 export interface OpenedVideo {
   path: string
   quality: SourceQuality
+  matrix: Matrix
   duration: number
   fps: number
   chapters: Chapter[]
@@ -46,6 +48,9 @@ export interface FrameOptions {
   video: string; time: number; width: number; height: number; ass: string | null
   picture: { url: string; x: number; y: number; width: number; height: number } | null
 }
+
+/** x and y go from 0 to 1. "matrix" decodes the picture, null = the one of the video. */
+export interface ColorOptions { video: string; time: number; matrix: FileMatrix | null; points: { x: number; y: number }[] }
 
 /** "elapsed" is only for a render. */
 export interface Progress { label: string; percent: number | null; cancellable: boolean; elapsed?: number }
@@ -91,6 +96,8 @@ export interface Api {
   catchText(path: string, time: number, x: number, y: number): Promise<{ start: number; end: number; text: string } | null>
   /** A JPEG in base64. */
   frame(o: FrameOptions): Promise<string>
+  /** "#RRGGBB" for each point of the video picture, without subtitles. */
+  colors(o: ColorOptions): Promise<string[]>
 
   saveAss(path: string, text: string): Promise<void>
   backup(path: string): Promise<void>

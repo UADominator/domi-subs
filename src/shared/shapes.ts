@@ -1,7 +1,7 @@
 import { type Line, shownText } from './document'
 import { readAnimation, withoutAnimated } from './motion'
 import { alignmentOf, baseOf, editTags, pathOf, type Point, pointAt, setTag, shiftSign, type SignPath, tagsOf, withPath } from './signs'
-import { getStyles, opacityOf, toHex, withHex } from './styles'
+import { getStyles, opacityOf, playRes, toHex, withHex } from './styles'
 import { isDrawing, num, numbers, splitPrefix, type Tag } from './tags'
 
 /** Drawings (\p). An editable one is centred on its position: the sign tools work around its middle. */
@@ -34,6 +34,14 @@ const isClip = (name: string): boolean => /^i?clip$/.test(name)
 const holdsClip = (t: Tag): boolean => isClip(t.name) || (t.name === 't' && /\\i?clip/.test(t.value))
 /** Neighbour frames can overlap by the 10 ms rounding of .ass times. */
 const TOUCH_MS = 15
+/** Animation holds a picture for up to 6 frames. A longer line stands still. */
+const HOLD_MS = 300
+/** A shorter line is a frame of a motion of any speed. */
+const FRAME_MS = 100
+/** The time from the start of a line to the middle of a held picture is short by half a video frame. */
+const ONE_FRAME_MS = 50
+/** The longest step between held pictures, a part of the screen width. */
+const HOLD_STEP = 0.05
 
 export const isShape = (l: Line): boolean => isDrawing(l.orig ?? l.text)
 
@@ -205,20 +213,36 @@ export function redrawShape(l: Line, kind: ShapeKind, radius: number): Line {
 /**
  * One shape: parts and frames with the same drawing that follow one another,
  * and layers at one place and time with another layer number or clip.
+ * "splitsJumps" = after a jump, a line that is too long for a held picture is another shape. A step of a motion is not a jump:
+ * merged frames have one between their lines.
  */
-export function shapesOf(lines: Line[], head: string): Line[][] {
+export function shapesOf(lines: Line[], head: string, splitsJumps = false): Line[][] {
   if (!lines[0] || !isShape(lines[0])) return [lines]
   interface Found { lines: Line[]; path: SignPath; last: Line; end: number; ends: Map<string, number> }
   interface Part { line: Line; path: SignPath; body: string; layer: string }
   const shapes: Found[] = []
   const byBody = new Map<string, Found[]>()
   const owners = new Map<Line, Found>()
+  const heldStep = playRes(head).width * HOLD_STEP
+  const lengthOf = (l: Line): number => l.end - l.start
+  /** The longest motion step at this side, 0 = stands still. */
+  const stepOf = (path: SignPath, l: Line, side: 'start' | 'end'): number => {
+    if (!path.to) return 0
+    const [from, to] = path.times.length === 2 && path.times[1] > path.times[0] ? path.times : [0, lengthOf(l)]
+    // The motion of merged frames starts and ends in the middle of a held picture.
+    const held = 2 * (side === 'start' ? from : lengthOf(l) - to)
+    if (held > HOLD_MS) return 0
+    return (Math.hypot(path.to.x - path.from.x, path.to.y - path.from.y) / (to - from || 1)) * Math.max(FRAME_MS, held + ONE_FRAME_MS)
+  }
   /** Infinity = the line is not a part of this shape. */
   const distance = (s: Found, { line: l, path, layer }: Part): number => {
     if ((s.ends.get(layer) ?? 0) - l.start > TOUCH_MS) return Infinity
     const [last, place] = [pointAt(s.path, s.last, l.start), pointAt(path, l, l.start)]
     const away = Math.hypot(last.x - place.x, last.y - place.y)
-    return away < SAME || Math.abs(s.end - l.start) <= TOUCH_MS ? away : Infinity
+    const shortest = Math.min(lengthOf(s.last), lengthOf(l))
+    const isApart = splitsJumps && shortest >= FRAME_MS &&
+      away - SAME > Math.max(stepOf(s.path, s.last, 'end'), stepOf(path, l, 'start'), shortest < HOLD_MS ? heldStep : 0)
+    return away < SAME || (!isApart && Math.abs(s.end - l.start) <= TOUCH_MS) ? away : Infinity
   }
   const add = (s: Found, { line: l, path, layer }: Part): void => {
     owners.set(l, s)

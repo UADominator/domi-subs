@@ -207,8 +207,8 @@ export const markSegment = (name: string, patch: { start?: number; end?: number 
 export const removeSegment = (name: string): void =>
   edit((doc) => ({ ...doc, segments: doc.segments.filter((s) => s.name !== name) }))
 
-export function insertAndSelect(added: Line[], change: (doc: Doc) => Doc = (doc) => doc): void {
-  edit((doc) => { const next = change(doc); return { ...next, lines: insertLines(next.lines, added) } })
+export function insertAndSelect(added: Line[]): void {
+  edit((doc) => ({ ...doc, lines: insertLines(doc.lines, added) }))
   select(added)
 }
 

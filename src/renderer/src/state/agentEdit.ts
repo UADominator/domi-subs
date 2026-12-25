@@ -1,5 +1,5 @@
-import type { LibraryItem, ToolResult } from '../../../shared/api'
-import { type Doc, insertLines, type Line, newLine, shownText, subtitlesFor } from '../../../shared/document'
+import type { LibraryItem, OpenedVideo, ToolResult } from '../../../shared/api'
+import { type Doc, insertLines, type Line, matrixIn, newLine, shownText, subtitlesFor } from '../../../shared/document'
 import { fragmentFile, makeFragment } from '../../../shared/fragment'
 import { type GivenPoint, layersOf, readLayers, setPoints } from '../../../shared/motion'
 import { inSegment } from '../../../shared/segments'
@@ -7,7 +7,8 @@ import { lookOf, mergeFrames, tagsOf, withLook, withPrefix } from '../../../shar
 import { changeStyle, getStyles, playRes } from '../../../shared/styles'
 import { num, withoutBrokenTags, writeTags } from '../../../shared/tags'
 import { originalPictures, pictureView } from '../../../shared/tracks'
-import { groupById, linesById, oneRow, type Scope } from './agentRows'
+import { addBackgroundTo, addShapes, describeShapes, editShapes } from './agentShapes'
+import { groupById, linesById, oneRow, type Scope, shapeById } from './agentRows'
 import { editInBackground, editLines, editor, markSegment, placeFragment, removeSegment, replaceSignInBackground } from './editor'
 import { fonts, loadLocalFonts } from './fonts'
 import { refreshLibrary } from './library'
@@ -20,12 +21,37 @@ import { settings } from './settings'
 const FRAME_HEIGHT = 720
 const MAX_LISTED = 150
 
-async function getFrame({ time, subtitles }: { time: number; subtitles: 'none' | 'original' | 'translation' }): Promise<ToolResult> {
-  const { video, tracks } = project.get()
-  const { doc } = editor.get()
-  const { videoWidth = 0, videoHeight = 0 } = player.el ?? {}
+function videoAt(time: number): OpenedVideo {
+  const { video } = project.get()
   if (!video) throw new Error('No video is open')
   if (time >= video.duration) throw new Error(`The video ends at ${Math.floor(video.duration)}`)
+  return video
+}
+
+/** From 0 to 1: libass stretches the script frame to the picture. */
+function partOf({ x, y }: { x: number; y: number }): { x: number; y: number } {
+  const { width, height } = playRes(editor.get().doc.head)
+  if (x < 0 || y < 0 || x > width || y > height) throw new Error(`${x},${y} is outside the script frame ${width}x${height}`)
+  return { x: x / width, y: y / height }
+}
+
+async function getColors({ time, points }: { time: number; points: { x: number; y: number }[] }): Promise<string> {
+  const colors = await window.api.colors({ video: videoAt(time).path, time, matrix: matrixIn(editor.get().doc.head), points: points.map(partOf) })
+  return points.map(({ x, y }, i) => `${x},${y}: ${colors[i]}`).join('\n')
+}
+
+async function readBurnedText({ time, x, y }: { time: number; x: number; y: number }): Promise<string> {
+  const place = partOf({ x, y })
+  const found = await window.api.catchText(videoAt(time).path, time, place.x, place.y)
+  if (!found) return 'No text found there. Give a point on a letter, at a moment when the text is fully visible.'
+  return `${found.start}-${found.end}: ${found.text || 'the text cannot be read, only its time is known'}`
+}
+
+async function getFrame({ time, subtitles }: { time: number; subtitles: 'none' | 'original' | 'translation' }): Promise<ToolResult> {
+  const video = videoAt(time)
+  const { tracks } = project.get()
+  const { doc } = editor.get()
+  const { videoWidth = 0, videoHeight = 0 } = player.el ?? {}
   if (!videoWidth) throw new Error('The video is not ready yet')
   const height = Math.min(FRAME_HEIGHT, videoHeight)
   const width = Math.round((videoWidth * height) / videoHeight)
@@ -63,15 +89,17 @@ const checkTime = (start: number, end: number): void => {
   if (start < 0 || !hasLength(start, end)) throw new Error(`${start}-${end}: end must be after start, and times have a step of 10 ms`)
 }
 
-function getDetails({ id }: { id: number }): string {
+const getDetails = ({ id }: { id: number }): string => detailsOf(groupById(id).lines)
+
+function detailsOf(lines: Line[]): string {
   const { doc } = editor.get()
-  const { lines } = groupById(id)
   const layers = layersOf(lines)
   const list = lines.slice(0, MAX_LISTED).map((l) => [
     `id ${l.id}`, `${l.start}-${l.end}`, `layer ${l.layer}`, l.style, `margins ${l.marginL},${l.marginR},${l.marginV}`,
     `tags ${writeTags(tagsOf(l)) || 'none'}`, oneRow(shownText(l))
   ].join(' | '))
   if (lines.length > MAX_LISTED) list.push(`And ${lines.length - MAX_LISTED} more lines`)
+  list.push(...describeShapes(lines, doc.head))
   if (!layers) return [...list, 'No points: the sign is made of frames or of lines with different times. merge_frames can help.'].join('\n')
   const points = readLayers(layers, doc.head)[0].map((k) =>
     `time ${k.time}: x ${num(k.x)}, y ${num(k.y)}, scaleX ${num(k.scaleX)}, scaleY ${num(k.scaleY)}, angle ${num(k.angle)}${k.before ? ' (jumps here)' : ''}`)
@@ -178,9 +206,9 @@ async function findFonts({ query }: { query: string }): Promise<string> {
   return [list('In the video', video), failed ? 'The fonts of Windows cannot be read now' : list('In Windows', local)].join('\n')
 }
 
-function setAnimation({ id, points, fadeIn, fadeOut }: { id: number; points: GivenPoint[]; fadeIn?: number; fadeOut?: number }): string {
+function setAnimation({ id, scope, points, fadeIn, fadeOut }: { id: number; scope?: 'row' | 'shape'; points: GivenPoint[]; fadeIn?: number; fadeOut?: number }): string {
   const { head } = editor.get().doc
-  const { lines } = groupById(id)
+  const lines = scope === 'shape' ? shapeById(id) : groupById(id).lines
   const layers = layersOf(lines)
   if (!layers) throw new Error('This sign is made of frames or of lines with different times. Call merge_frames first, or write tags with edit_lines.')
   const faded = layers.map((layer) => layer.map((l, i) => {
@@ -196,7 +224,7 @@ function setAnimation({ id, points, fadeIn, fadeOut }: { id: number; points: Giv
     }
   }
   replaceSignInBackground(lines, next, layers.map((old, i) => ({ old, next: nextLayers[i] })))
-  const details = getDetails({ id: next[0].id })
+  const details = scope === 'shape' ? detailsOf(next) : getDetails({ id: next[0].id })
   const isPlaced = points.some((p) => p.x !== undefined || p.y !== undefined)
   return isPlaced && next.some((l) => /\\(org|i?clip)/.test(writeTags(tagsOf(l))))
     ? `${details}\nCheck \\clip and \\org: they move only when the whole sign moves by one step, and a drawn clip never moves. Change them with edit_lines.` : details
@@ -268,6 +296,14 @@ const hasSegment = (doc: Doc, name: string): boolean => doc.segments.some((s) =>
 
 export const EDIT_TOOLS: Record<string, (args: any) => string | Promise<string | ToolResult>> = {
   get_frame: getFrame,
+  get_colors: getColors,
+  read_burned_text: readBurnedText,
+  add_shapes: (args: Parameters<typeof addShapes>[0]) => {
+    args.items.forEach(({ start, end }) => checkTime(start, end))
+    return addShapes(args)
+  },
+  edit_shapes: editShapes,
+  add_background: addBackgroundTo,
   get_details: getDetails,
   set_timing: setTiming,
   shift_rows: shiftRows,

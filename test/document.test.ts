@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { asOriginal, idsOf, newLine, parseAss, plainText, serializeAss, withIds, withPlainText } from '../src/shared/document'
+import { asOriginal, emptyDoc, idsOf, matrixIn, newLine, parseAss, plainText, serializeAss, withIds, withMatrix, withPlainText } from '../src/shared/document'
 import { fitsFrame, fragmentFile, insertFragment, makeFragment, parseFragment } from '../src/shared/fragment'
 import { getStyles, setStyle } from '../src/shared/styles'
 import { visible } from '../src/shared/tags'
@@ -37,6 +37,24 @@ test('plain text hides the leading tags and keeps the inner ones, also when they
   expect(plainText(moved)).toBe('{1}Мадоко{2},\nпривіт')
   expect(withPlainText(song, 'ля').text).toBe('{\\fad(1,2)}ля')
   expect(withPlainText(moved, '')).toMatchObject({ text: '', status: '' })
+})
+
+test('a file of this editor gets the colour matrix of the video once, other files stay as they are', () => {
+  const saved = parseAss(serializeAss(emptyDoc()))
+  const doc = withMatrix(saved, 'TV.601')
+  expect(doc.head).toBe(saved.head.replace('Shadow: yes\n', 'Shadow: yes\nYCbCr Matrix: TV.601\n'))
+  expect(withMatrix(parseAss(serializeAss(doc)), 'TV.709').head).toBe(doc.head)
+  const other = parseAss(SOURCE)
+  expect(withMatrix(other, 'TV.709')).toBe(other)
+})
+
+test('a head without a colour matrix means BT.601', () => {
+  expect(['', '\nYCbCr Matrix: TV.709', '\nYCbCr Matrix: None'].map((line) => matrixIn(`[Script Info]${line}\n[Events]`))).toEqual(['TV.601', 'TV.709', null])
+})
+
+test('only None leaves the matrix to the video', () => {
+  const read = (value: string): string | null => matrixIn(`[Script Info]\nYCbCr Matrix: ${value}\n[Events]`)
+  expect(['PC.601', 'pc.709', 'TV.240M', 'PC.FCC', '', 'junk', 'none'].map(read)).toEqual(['PC.601', 'PC.709', 'TV.240M', 'PC.FCC', 'TV.601', 'TV.601', null])
 })
 
 test('time', () => {

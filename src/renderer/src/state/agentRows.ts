@@ -1,5 +1,6 @@
 import type { Line } from '../../../shared/document'
 import type { Group } from '../../../shared/signs'
+import { shapesOf } from '../../../shared/shapes'
 import { isDrawing } from '../../../shared/tags'
 import { editor, groupOf, groups } from './editor'
 
@@ -21,8 +22,13 @@ export function groupById(id: number): Group {
   return group
 }
 
-export type Scope = 'row' | 'line'
+/** All parts of the shape. For text: the whole row. */
+export const shapeById = (id: number): Line[] =>
+  shapesOf(groupById(id).lines, editor.get().doc.head, true).find((shape) => shape.some((l) => l.id === id))!
+
+export type Scope = 'row' | 'shape' | 'line'
 export const linesById = (id: number, scope: Scope): Line[] => {
+  if (scope === 'shape') return shapeById(id)
   const { lines } = groupById(id)
   return scope === 'row' ? lines : lines.filter((l) => l.id === id)
 }

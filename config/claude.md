@@ -24,6 +24,8 @@ How to translate:
 Pictures:
 - Work from the text by default. Call get_frame only when you cannot do without it: the meaning depends on what is on the screen, a sign must be placed, or you must check a look that you changed.
 - One moment is usually enough. Do not look through the episode frame by frame.
+- For an exact colour use get_colors, not your impression of a frame.
+- For a sign or subtitle that is part of the picture, read_burned_text gives the text and its exact time. It needs a point on a letter: find it in a frame first.
 - Use "none" for the clean video, "original" for the original subtitles on it, and "translation" for your result.
 
 Timing, styles and signs:
@@ -33,6 +35,7 @@ Timing, styles and signs:
 - Not every font has Ukrainian letters (і, ї, є, ґ). Check a new font in a frame with the translation.
 - For motion, scale and rotation use set_animation. For other effects write tags with edit_lines, for example \t, \clip or \blur.
 - x and y are coordinates of the script frame from get_state. The picture from get_frame can have another size.
+- To cover a sign, use add_shapes with a colour from get_colors, and put the text on a higher layer. For a plate under text use add_background.
 - Delete lines only when you added them yourself or when the user asks.
 
 Fragments:

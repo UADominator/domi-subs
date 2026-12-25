@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import type { FrameOptions } from '../src/shared/api'
-import { type Line, parseAss } from '../src/shared/document'
+import type { ColorOptions, FrameOptions } from '../src/shared/api'
+import { emptyDoc, type Line, parseAss, serializeAss } from '../src/shared/document'
 import type { Fragment } from '../src/shared/fragment'
 import { getStyles } from '../src/shared/styles'
 import { visible } from '../src/shared/tags'
@@ -9,6 +9,8 @@ import { ass, settings } from './helpers'
 /** The state modules read these while they load. */
 let files: { file: string; fragment: Fragment }[] = []
 const frames: FrameOptions[] = []
+const colorCalls: ColorOptions[] = []
+const saved: string[] = []
 const on = (): (() => void) => () => {}
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} })
 vi.stubGlobal('window', {
@@ -18,13 +20,17 @@ vi.stubGlobal('window', {
     savedStyles: async () => [], library: async () => files,
     saveFragment: async (fragment: Fragment) => { const file = `${fragment.name}.subfrag`; files = [...files.filter((f) => f.file !== file), { file, fragment }] },
     deleteFragment: async (file: string) => { files = files.filter((f) => f.file !== file) },
+    videoFor: async () => null, pick: async () => null, workPath: async (file: string) => file, backup: async () => {}, loadProject: async () => null, saveProject: async () => {},
+    readAss: async () => serializeAss(emptyDoc()), saveAss: async (_: string, text: string) => { saved.push(text) },
+    colors: async (o: ColorOptions) => { colorCalls.push(o); return o.points.map(({ x, y }) => `${x} ${y}`) },
+    catchText: async (_: string, time: number, x: number, y: number) => (x === 0.5 && y === 0.25 ? { start: time - 500, end: time + 500, text: '看板' } : null),
     frame: async (o: FrameOptions) => { frames.push(o); return 'jpeg' }
   }
 })
 const { callTool } = await import('../src/renderer/src/state/agent')
 const { editor, loadDoc, select, selectedLines, undo } = await import('../src/renderer/src/state/editor')
 const { player } = await import('../src/renderer/src/state/player')
-const { project } = await import('../src/renderer/src/state/project')
+const { open, project, save } = await import('../src/renderer/src/state/project')
 
 const lines = (): Line[] => editor.get().doc.lines
 const call = async (name: string, args: unknown = {}): Promise<string> => (await callTool(name, args)).text
@@ -97,6 +103,126 @@ test('a frame comes with the chosen subtitles', async () => {
   await callTool('get_frame', { time: 1500, subtitles: 'none' })
   expect(frames.map((f) => [f.width, f.height, /Original|Переклад/.exec(f.ass ?? '')?.[0]])).toEqual([[1280, 720, 'Original'], [1280, 720, 'Переклад'], [1280, 720, undefined]])
   await expect(call('get_frame', { time: 9500, subtitles: 'none' })).rejects.toThrow('ends at')
+})
+
+test('colours and text of the video are read at points of the script frame', async () => {
+  await expect(call('get_colors', { time: 0, points: [{ x: 0, y: 0 }] })).rejects.toThrow('No video')
+  project.set({ video: { path: 'x.mkv', duration: 9000, sourceTrack: null } as never })
+  expect(await call('get_colors', { time: 1500, points: [{ x: 960, y: 270 }, { x: 1920, y: 1080 }] })).toBe('960,270: 0.5 0.25\n1920,1080: 1 1')
+  // No matrix in the file: libass takes BT.601.
+  expect(colorCalls.at(-1)!.matrix).toBe('TV.601')
+  await expect(call('get_colors', { time: 1500, points: [{ x: 1921, y: 0 }] })).rejects.toThrow('outside')
+  expect(await call('read_burned_text', { time: 1500, x: 960, y: 270 })).toBe('1000-2000: 看板')
+  expect(await call('read_burned_text', { time: 1500, x: 0, y: 0 })).toContain('No text')
+})
+
+test('shapes are drawn, described and changed', async () => {
+  const { active } = editor.get()
+  const box = { kind: 'rect', start: 7000, end: 8000, x: 500, y: 300, width: 200, height: 100, angle: 0, layer: 2 }
+  await call('add_shapes', { items: [{ ...box, color: '#102030', blur: 3 }, { ...box, x: 900 }] })
+  expect(editor.get().active).toBe(active)
+  const [first, second] = lines().slice(-2)
+  expect(first).toMatchObject({ layer: '2', start: 7000, end: 8000 })
+  expect(await call('get_details', { id: first.id })).toContain(`Shape id ${first.id} | rect, centre 500,300, size 200x100, angle 0 | color #102030, opacity 1 | border 0 | blur 3`)
+  const changed = await call('edit_shapes', { items: [{ id: first.id, kind: 'round', radius: 10, x: 520, width: 300, angle: 15, opacity: 0.5 }] })
+  expect(changed).toMatch(/round, centre 520,300, size 300x100, angle 15 \| radius 10 \| color #102030, opacity 0\.5/)
+  expect(lines().at(-1)).toEqual(second)
+  await expect(call('edit_shapes', { items: [{ id: second.id, radius: 5 }] })).rejects.toThrow('only the kind')
+  await expect(call('edit_shapes', { items: [{ id: lines()[0].id, x: 5 }] })).rejects.toThrow('not a drawing')
+  undo()
+  expect(lines().at(-2)).toEqual(first)
+})
+
+const shape = { kind: 'rect', start: 7000, end: 9000, x: 500, y: 300, width: 200, height: 100, angle: 0, layer: 0 }
+const details = async (id: number): Promise<string> => (await call('get_details', { id })).split('\n').find((l) => l.startsWith(`Shape id ${id} `))!
+
+test('an animation of one shape leaves the other shapes of its group', async () => {
+  await call('add_shapes', { items: [shape, { ...shape, x: 900, start: 8000 }] })
+  const [first, second] = lines().slice(-2)
+  await expect(call('set_animation', { id: second.id, points: [{ time: 8000, x: 100 }] })).rejects.toThrow('different times')
+  const result = await call('set_animation', { id: second.id, scope: 'shape', points: [{ time: 8000, x: 100 }, { time: 9000, x: 200 }] })
+  expect(result).toContain('time 8000: x 100, y 300')
+  expect(lines().at(-2)).toEqual(first)
+  expect(lines().at(-1)!.text).toContain('\\move(100,300,200,300)')
+})
+
+test('two shapes that follow one another at different places are edited apart', async () => {
+  await call('add_shapes', { items: [shape, { ...shape, x: 1500, y: 900, start: 9000, end: 11000 }] })
+  const [first, second] = lines().slice(-2)
+  await call('edit_shapes', { items: [{ id: second.id, x: 1000, color: '#0000FF' }] })
+  expect(lines().at(-2)).toEqual(first)
+  expect(await details(second.id)).toContain('centre 1000,900, size 200x100, angle 0 | color #0000FF')
+})
+
+test('a new angle turns the whole rotation', async () => {
+  await call('add_shapes', { items: [shape] })
+  const { id } = lines().at(-1)!
+  await call('set_animation', { id, points: [{ time: 7000, angle: 0 }, { time: 8000, angle: 90 }, { time: 9000, angle: 90 }] })
+  await call('edit_shapes', { items: [{ id, angle: 45 }] })
+  const [turning, still] = lines().slice(-2).map((l) => l.text)
+  expect(turning).toMatch(/\\frz45.*\\t\(\\frz135\)/)
+  expect(still).toContain('\\frz135')
+})
+
+test('a new border colour keeps the opacity of the border', async () => {
+  loadDoc(parseAss(ass(row('1.00', '2.00', '{\\an7\\pos(9,9)\\bord2\\3a&H80&\\p1}m -5 -5 l 5 -5 5 5 -5 5'))))
+  const [{ id }] = lines()
+  expect(await call('edit_shapes', { items: [{ id, borderColor: '#FF0000' }] })).toContain('border 2 #FF0000, opacity 0.5')
+  expect(lines()[0].text).toContain('\\3a&H80&')
+})
+
+test('a background lies over a cover with the same start', async () => {
+  const context = { font: '', measureText: (s: string) => ({ width: s.length * 50, fontBoundingBoxAscent: 80, fontBoundingBoxDescent: 20 }) }
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) })
+  const [one] = lines()
+  await call('add_shapes', { items: [{ ...shape, start: 1000, end: 2000 }] })
+  await call('edit_lines', { items: [{ ids: [one.id], scope: 'row', layer: 1 }] })
+  await call('add_background', { id: one.id })
+  // Of one layer, the later line is on top.
+  expect(lines().filter((l) => l.start === 1000 && l.layer === '0').map((l) => /1a&H(..)&/.exec(l.text)![1])).toEqual(['00', '4D'])
+})
+
+test('a background lies over a cover on the layer of the text', async () => {
+  const context = { font: '', measureText: (s: string) => ({ width: s.length * 50, fontBoundingBoxAscent: 80, fontBoundingBoxDescent: 20 }) }
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) })
+  const [one] = lines()
+  await call('add_shapes', { items: [{ ...shape, start: 1000, end: 2000, layer: 1 }] })
+  await call('edit_lines', { items: [{ ids: [one.id], scope: 'row', layer: 1 }] })
+  await call('add_background', { id: one.id })
+  const drawn = lines().filter((l) => l.start === 1000).sort((a, b) => Number(a.layer) - Number(b.layer))
+  expect(drawn.map((l) => /1a&H(..)&/.exec(l.text)?.[1] ?? l.text)).toEqual(['00', '4D', 'One'])
+})
+
+test('the scope "shape" takes all lines of one shape', async () => {
+  await call('add_shapes', { items: [shape, { ...shape, x: 1500, y: 900 }] })
+  const [first, second] = lines().slice(-2)
+  await call('set_animation', { id: first.id, scope: 'shape', points: [{ time: 7000, x: 500 }, { time: 8000, x: 600 }, { time: 9000, x: 500 }] })
+  await call('edit_lines', { items: [{ ids: [first.id], scope: 'shape', layer: 3 }] })
+  expect(lines().slice(-3).map((l) => l.layer).sort()).toEqual(['0', '3', '3'])
+  await call('delete_lines', { ids: [first.id], scope: 'shape' })
+  expect(lines().slice(4)).toEqual([second])
+})
+
+test('a colour matrix is not guessed while the video is unknown', async () => {
+  await open(`own${settings.files.workSuffix}`)
+  await call('add_lines', { items: [{ start: 0, end: 1000, text: 'New', style: 'Default', layer: 0, name: '', tags: '', status: 'ai' }] })
+  await save()
+  expect(saved.at(-1)).toContain('New')
+  expect(saved.at(-1)).not.toContain('YCbCr')
+})
+
+test('a background goes under the text, and one undo removes it', async () => {
+  const context = { font: '', measureText: (s: string) => ({ width: s.length * 50, fontBoundingBoxAscent: 80, fontBoundingBoxDescent: 20 }) }
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) })
+  const { active } = editor.get()
+  const before = lines()
+  const [one] = before
+  expect(await call('add_background', { id: one.id })).toContain('color #000000, opacity 0.7')
+  expect(lines().slice(0, 2).map((l) => [l.start, l.end, l.layer]).sort()).toEqual([[1000, 2000, '0'], [1000, 2000, '1']])
+  expect(lines().find((l) => l.id === one.id)!.layer).toBe('1')
+  expect(editor.get().active).toBe(active)
+  undo()
+  expect(lines()).toEqual(before)
 })
 
 const added = { start: 7000, end: 8000, style: 'Default', layer: 0, name: '', tags: '', status: 'ai' }

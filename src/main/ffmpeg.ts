@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { open } from 'node:fs/promises'
 import type { SourceQuality } from '../shared/api'
+import type { Matrix } from '../shared/document'
 import type { Chapter } from '../shared/segments'
 
 export type OnProgress = (percent: number) => void
@@ -13,6 +14,7 @@ export interface Stream {
   width?: number
   height?: number
   pix_fmt?: string
+  color_space?: string
   bit_rate?: string
   tags?: Record<string, string>
   disposition?: Record<string, number>
@@ -76,6 +78,16 @@ export function videoStream(p: Probe): Stream {
   const v = findVideo(p.streams)
   if (!v) throw new Error('У файлі немає відеодоріжки')
   return v
+}
+
+const SD_HEIGHT = 576
+const HD_WIDTH = 1280
+
+/** Unnamed matrix: a guess by the size, as players do. */
+export function matrixOf(p: Probe): Matrix {
+  const { color_space: space = '', width = 0, height = 0 } = videoStream(p)
+  if (space === 'bt709') return 'TV.709'
+  return ['smpte170m', 'bt470bg'].includes(space) || (width < HD_WIDTH && height <= SD_HEIGHT) ? 'TV.601' : 'TV.709'
 }
 
 export function sourceQuality(p: Probe): SourceQuality {

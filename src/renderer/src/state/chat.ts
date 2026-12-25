@@ -18,6 +18,8 @@ const TOOL_LABELS: Record<string, string> = {
   set_timing: 'Змінює час', get_glossary: 'Читає глосарій', set_terms: 'Доповнює глосарій', get_issues: 'Перевіряє',
   get_frame: 'Дивиться кадр', get_details: 'Читає теги', shift_rows: 'Змінює час', add_lines: 'Додає рядки', delete_lines: 'Видаляє рядки',
   edit_lines: 'Оформлює рядки', get_styles: 'Читає стилі', set_styles: 'Змінює стилі', get_fonts: 'Шукає шрифти', set_animation: 'Робить анімацію',
+  get_colors: 'Бере колір із кадру', read_burned_text: 'Розпізнає текст на відео', add_shapes: 'Додає фігури', edit_shapes: 'Змінює фігури',
+  add_background: 'Додає фон під текст',
   merge_frames: 'Об’єднує кадри', mark_segment: 'Позначає частину серії', unmark_segment: 'Прибирає позначку', list_fragments: 'Переглядає фрагменти',
   save_fragment: 'Зберігає фрагмент', insert_fragment: 'Вставляє фрагмент', delete_fragment: 'Видаляє фрагмент'
 }

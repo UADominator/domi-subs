@@ -12,7 +12,7 @@ import { isTabOpen, layout, type PlayMode } from '../state/layout'
 import { attempt, fail, notify } from '../state/notice'
 import { player } from '../state/player'
 import { preview } from '../state/preview'
-import { project } from '../state/project'
+import { project, withVideoMatrix } from '../state/project'
 import { PictureSubtitles } from './PictureSubtitles'
 import { SignOverlay } from './SignOverlay'
 import { IconButton, Menu, MenuItem } from './ui'
@@ -106,7 +106,7 @@ function OverlayMenu({ overlay, onChange }: { overlay: Overlay | null; onChange:
     if (!path) return
     const { id, label, text } = await window.api.openTrack(path)
     if (project.get().video !== video) return
-    const file = { id: `overlay:${id}`, label, doc: parseAss(text) }
+    const file = { id: `overlay:${id}`, label, doc: withVideoMatrix(parseAss(text), video) }
     setFiles((old) => [...old.filter((f) => f.id !== file.id), file])
     onChange(file)
   })
@@ -119,7 +119,7 @@ function OverlayMenu({ overlay, onChange }: { overlay: Overlay | null; onChange:
     <Menu icon={Captions} label="Субтитри на відео" text={overlay ? 'Інші субтитри' : undefined}>
       <small className="caption">Субтитри на відео</small>
       {item('', 'Мій переклад', () => null)}
-      {tracks.map((t) => item(t.id, t.label, () => ({ id: t.id, label: t.label, doc: parseAss(t.source) })))}
+      {tracks.map((t) => item(t.id, t.label, () => ({ id: t.id, label: t.label, doc: withVideoMatrix(parseAss(t.source), video) })))}
       {files.map((f) => item(f.id, f.label, () => f))}
       <hr />
       <MenuItem icon={FolderOpen} disabled={!video} onClick={pick}>Вибрати файл субтитрів…</MenuItem>

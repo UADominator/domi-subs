@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { parseAss } from '../src/shared/document'
-import { readShape } from '../src/shared/shapes'
+import { drawShape, isShape, readShape } from '../src/shared/shapes'
 import { settings } from './helpers'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} })
@@ -52,6 +52,16 @@ test('the background goes behind the selected sign of two equal ones', () => {
   select([editor.get().doc.lines[1]])
   addBackground()
   expect(readShape(added(), editor.get().doc.head)?.center).toEqual({ x: 900, y: 800 })
+})
+
+test('the background lies over a cover that starts with the text', () => {
+  loadDoc(parseAss(file(`{\\an7\\pos(500,500)\\p1}${drawShape('rect', 900, 300)}`, '{\\pos(500,500)}Text')))
+  const [cover, text] = editor.get().doc.lines
+  select([text])
+  addBackground()
+  const { lines } = editor.get().doc
+  expect(lines.filter((l) => l.layer === '1' && isShape(l)).map((l) => l.id)).toEqual([cover.id, added().id])
+  expect(lines.find((l) => l.id === text.id)!.layer).toBe('2')
 })
 
 test('the loop mode goes past the end of a replay', () => {

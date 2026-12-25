@@ -40,13 +40,18 @@ export interface Doc {
 
 const EVENT_FORMAT = 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text'
 
-const EMPTY_HEAD = `[Script Info]
+/** Without it, libass takes BT.601 and changes the colours on an HD video. */
+export type Matrix = 'TV.601' | 'TV.709'
+
+const SCRIPT_INFO = `[Script Info]
 ScriptType: v4.00+
 WrapStyle: 0
 PlayResX: 1920
 PlayResY: 1080
 ScaledBorderAndShadow: yes
+`
 
+const EMPTY_HEAD = `${SCRIPT_INFO}
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Default,Arial,63,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,2,2,180,180,60,1
@@ -69,6 +74,20 @@ export function withIds(doc: Doc, ids: LineIds | undefined): Doc | null {
 }
 
 export const emptyDoc = (): Doc => ({ head: EMPTY_HEAD, tail: '', lines: [], segments: [] })
+
+/** Only for a head that this editor made: the colours of other files can already allow for BT.601. */
+export const withMatrix = (doc: Doc, matrix: Matrix): Doc =>
+  doc.head.startsWith(`${SCRIPT_INFO}\n`) ? { ...doc, head: `${SCRIPT_INFO}YCbCr Matrix: ${matrix}${doc.head.slice(SCRIPT_INFO.length - 1)}` } : doc
+
+/** TV = limited range, PC = full range. */
+export type FileMatrix = `${'TV' | 'PC'}.${'601' | '709' | '240M' | 'FCC'}`
+
+/** The one that ffmpeg takes for the colours of this file: BT.601 for an unknown value. null = the one of the video. */
+export function matrixIn(head: string): FileMatrix | null {
+  const value = /^YCbCr Matrix:(.*)$/im.exec(head)?.[1].trim().toUpperCase() ?? 'TV.601'
+  if (value === 'NONE') return null
+  return /^(TV|PC)\.(601|709|240M|FCC)$/.test(value) ? value as FileMatrix : 'TV.601'
+}
 
 export const newLine = (patch: Partial<Line>): Line => ({
   comment: false, start: 0, end: 0, layer: '0', style: 'Default', name: '', marginL: '0', marginR: '0', marginV: '0',

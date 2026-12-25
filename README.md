@@ -69,7 +69,7 @@ In Windows: optional shortcuts on the desktop and in the Start menu, and an entr
 - Video preview with real `.ass` rendering, a line table and a timeline with the audio waveform.
 - A list of all episodes in a folder. Each folder remembers where its subtitles come from and where the translation goes.
 - A style editor with a preview. Changed styles are kept for other episodes.
-- A chat with an AI agent beside the editor, a glossary and a Ukrainian spellchecker. The agent can also look at a video frame, edit timing, styles and sign animation, and use fragments.
+- A chat with an AI agent beside the editor, a glossary and a Ukrainian spellchecker. The agent can also look at a video frame, read its colours and burned-in text, draw shapes, edit timing, styles and sign animation, and use fragments.
 - Sign placement and animation, shapes and text backgrounds, reusable fragments, text recognition from image subtitles and from the picture.
 - Short clips: hold Alt and drag on the timeline, then save the marked part. Subtitles and the vertical 9:16 format are optional.
 - Export to a burned-in video, a video with a subtitle track, or a plain `.ass` file.

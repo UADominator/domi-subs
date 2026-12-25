@@ -10,8 +10,8 @@ import * as acp from './acp'
 import * as claude from './claude'
 import { cancelExport, exportClip, exportVideo } from './export'
 import type { Settings } from '../shared/settings'
-import { type OnProgress, probe, sourceQuality } from './ffmpeg'
-import { readFrame } from './frame'
+import { matrixOf, type OnProgress, probe, sourceQuality } from './ffmpeg'
+import { readColors, readFrame } from './frame'
 import { finishedAt, readFolder, setFolder, VIDEO, videoFor, workPath } from './folders'
 import * as media from './media'
 import { readBurned } from './ocr'
@@ -48,7 +48,7 @@ const openVideo = (path: string): Promise<OpenedVideo> => withProgress('Відк
     findTracks(path, p, () => sendToPage('progress', { label: 'Розпізнавання субтитрів із зображень', percent: null, cancellable: false })), media.fonts(path, p), media.preview(path, p, onProgress), storage.readIfExists(glossaryPath)
   ])
   return {
-    path, quality: sourceQuality(p), duration: p.duration, fps: p.fps, chapters: p.chapters,
+    path, quality: sourceQuality(p), matrix: matrixOf(p), duration: p.duration, fps: p.fps, chapters: p.chapters,
     previewUrl: serve(preview), fontUrls: fontFiles.map(serve),
     tracks: found.tracks, sourceTrack: found.source,
     glossaryPath, glossary: glossary === null ? [] : parseCsv(glossary)
@@ -140,6 +140,7 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
     return { start: found.start, end: found.end, text: language ? await readBurned(found, language) : '' }
   },
   frame: readFrame,
+  colors: readColors,
 
   saveAss: storage.writeSafe,
   backup: storage.backup,

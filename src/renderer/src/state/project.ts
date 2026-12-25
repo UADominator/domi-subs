@@ -1,5 +1,5 @@
 import type { Folder, OpenedVideo } from '../../../shared/api'
-import { asOriginal, type Doc, emptyDoc, idsOf, type LineIds, parseAss, serializeAss, withIds } from '../../../shared/document'
+import { asOriginal, type Doc, emptyDoc, idsOf, type LineIds, parseAss, serializeAss, withIds, withMatrix } from '../../../shared/document'
 import type { Term } from '../../../shared/glossary'
 import { segmentsFromChapters } from '../../../shared/segments'
 import { visible } from '../../../shared/tags'
@@ -112,6 +112,9 @@ const isTranslation = (doc: Doc): boolean =>
   doc.lines.some((l) => l.orig !== null) ||
   doc.lines.filter((l) => /[а-яіїєґ]/i.test(visible(l.text))).length > doc.lines.length / 3
 
+/** No video, no matrix: a guess would stay in the file. */
+export const withVideoMatrix = (doc: Doc, video: OpenedVideo | null): Doc => (video ? withMatrix(doc, video.matrix) : doc)
+
 const readSource = (text: string): Doc => {
   const doc = parseAss(text)
   return isTranslation(doc) ? doc : asOriginal(doc)
@@ -159,6 +162,7 @@ async function load(file: string, opening: number): Promise<boolean> {
   source ??= videoTrack?.text ?? null
   const session = (await window.api.loadProject(path)) as Partial<Session> | null
   let doc = source === null ? emptyDoc() : isWorkFile ? { ...parseAss(source), track: session?.track } : { ...readSource(source), track: videoTrack?.id }
+  doc = withVideoMatrix(doc, video)
   // An episode that was open before has no songs only when the user removed them.
   if (!doc.segments.length && video && !(isWorkFile && session)) doc = { ...doc, segments: segmentsFromChapters(video.chapters, settings().segments) }
 
@@ -291,7 +295,7 @@ export const restarted = new WeakSet<Doc>()
 /** Undo brings the old lines back. */
 export function translateFrom(track: Track): void {
   const { segments } = editor.get().doc
-  const doc = { ...asOriginal(parseAss(track.source)), segments, track: track.id }
+  const doc = { ...withVideoMatrix(asOriginal(parseAss(track.source)), project.get().video), segments, track: track.id }
   restarted.add(doc)
   edit(() => doc)
   select(editor.get().doc.lines.slice(0, 1))

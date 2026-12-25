@@ -3,9 +3,9 @@ import { type Line, parseAss } from '../src/shared/document'
 import {
   centred, colorOf, drawShape, edgeOf, hasClip, isStriped, layerStep, readShape, redrawShape, resizeShape, shapesOf, turn, withAngle, withColor, withEdge, withoutClip
 } from '../src/shared/shapes'
-import { baseOf } from '../src/shared/signs'
+import { baseOf, mergeFrames } from '../src/shared/signs'
 import { gripPoint, reshaped, shapeAt } from '../src/renderer/src/components/ShapeFrame'
-import { ass } from './helpers'
+import { ass, settings } from './helpers'
 
 const doc = (...texts: string[]) => parseAss(ass(...texts.map((t) => `Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,${t}`)))
 /** [start, end, text] in milliseconds. */
@@ -97,6 +97,36 @@ test('a new shape does not take the next frame of another one', () => {
   expect(shapesOf(lines, head)).toEqual([[lines[0], lines[2]], [lines[1]]])
   const layered = lines.map((l, i) => ({ ...l, layer: i === 1 ? '1' : '0' }))
   expect(shapesOf(layered, head)).toEqual([[layered[0], layered[2]], [layered[1]]])
+})
+
+test('merged frames of one motion are one shape, and a jump between long parts is not', () => {
+  const frames = parts(...Array.from({ length: 48 }, (_, i): [number, number, string] => [i * 40, i * 40 + 40, `{\\an7\\pos(${100 + i * i * 0.5},300)\\p1}`])).lines
+  const merged = mergeFrames(frames, settings.signs, 25)
+  expect(merged.filter((l) => l.end - l.start >= 100).length).toBeGreaterThan(2)
+  expect(shapesOf(merged, head, true)).toHaveLength(1)
+  const { lines } = parts([0, 1000, '{\\an7\\move(100,300,200,300)\\p1}'], [1000, 2000, '{\\an7\\pos(900,300)\\p1}'])
+  expect(shapesOf(lines, head, true)).toHaveLength(2)
+})
+
+test.each([2, 3, 4, 6])('a motion that holds each place for %i frames is one shape', (hold) => {
+  const frames = parts(...Array.from({ length: hold * 8 }, (_, i): [number, number, string] => [i * 40, i * 40 + 40, `{\\an7\\pos(${100 + Math.floor(i / hold) * 6},300)\\p1}`])).lines
+  expect(shapesOf(mergeFrames(frames, settings.signs, 25), head, true)).toHaveLength(1)
+})
+
+test('a motion that ended before the end of its line does not hide a jump', () => {
+  const { lines } = parts([5000, 8000, '{\\an7\\move(0,500,1000,500,0,200)\\p1}'], [8000, 10000, '{\\an7\\pos(1300,500)\\p1}'])
+  expect(shapesOf(lines, head, true)).toHaveLength(2)
+})
+
+test('a short part between far places does not join the shapes', () => {
+  const at = (x: number): string => `{\\an7\\pos(${x},300)\\p1}`
+  const { lines } = parts([0, 3000, at(100)], [3000, 3250, at(1100)], [3250, 6000, at(500)])
+  expect(shapesOf(lines, head, true)).toHaveLength(3)
+})
+
+test('a jump right after a motion over the whole line starts another shape', () => {
+  const { lines } = parts([0, 1000, '{\\an7\\move(100,300,600,300)\\p1}'], [1000, 3000, '{\\an7\\pos(740,300)\\p1}'])
+  expect(shapesOf(lines, head, true)).toHaveLength(2)
 })
 
 test('an equal drawing at another place after a pause is a different shape', () => {
