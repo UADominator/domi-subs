@@ -14,9 +14,10 @@ const MODES = {
   ass: { title: 'Лише субтитри', note: 'ASS, без тексту оригіналу' }
 }
 export const ENCODER_NAMES: Record<Encoder, string> = {
-  h264_nvenc: 'H.264, швидко', libx264: 'H.264, краща якість', hevc_nvenc: 'HEVC, менший файл', libx265: 'HEVC (x265), повільно'
+  h264_nvenc: 'H.264, відеокарта, швидко', libx264: 'H.264 (x264), процесор',
+  hevc_nvenc: 'H.265, відеокарта, швидко', libx265: 'H.265 (x265), процесор, найменший файл'
 }
-const CODEC_NAMES: Record<string, string> = { h264: 'H.264', hevc: 'HEVC', av1: 'AV1', vp9: 'VP9' }
+const CODEC_NAMES: Record<string, string> = { h264: 'H.264', hevc: 'H.265', av1: 'AV1', vp9: 'VP9' }
 
 function describe(q: SourceQuality): string {
   const number = (n: number): string => n.toLocaleString('uk', { maximumFractionDigits: 1 })
