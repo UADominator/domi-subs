@@ -23,7 +23,7 @@ static class Launcher
     public const string Name = "Domi subs";
     /// The "name" in package.json, for files and folders.
     public const string FileName = "domi-subs";
-    const string InstalledFrom = "--installed-from", UninstallSwitch = "--uninstall";
+    const string InstalledFrom = "--installed-from", UninstallSwitch = "--uninstall", UpdateSwitch = "--update";
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Name;
 
     static readonly string Self = Assembly.GetExecutingAssembly().Location;
@@ -45,7 +45,13 @@ static class Launcher
             if (!IsInstalled(Here))
             {
                 string previous = PreviousFolder();
-                if (previous != null && IsInstalled(previous)) Update(previous, false, false);
+                if (previous != null && IsInstalled(previous))
+                {
+                    // The app starts its update at the end of its own exit.
+                    if (args.Contains(UpdateSwitch))
+                        for (int i = 0; i < 100 && IsRunning(previous); i++) Thread.Sleep(100);
+                    Update(previous, false, false);
+                }
                 else Application.Run(new InstallForm());
                 return;
             }

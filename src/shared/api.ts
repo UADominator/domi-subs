@@ -42,6 +42,8 @@ export interface FrameOptions {
 }
 
 export interface Progress { label: string; percent: number | null; cancellable: boolean }
+/** canInstall is false when the user has to install the package. */
+export interface Update { version: string; canInstall: boolean }
 export interface LibraryItem { file: string; fragment: Fragment }
 export interface Episode { path: string; /** The translation file. */ work: string; translated: boolean }
 /** saveDir and subsDir: '' = beside the video. */
@@ -106,6 +108,11 @@ export interface Api {
   exportClip(o: ClipOptions): Promise<string | null>
   cancelExport(): Promise<void>
   onProgress(cb: (p: Progress | null) => void): () => void
+
+  /** null = this is the latest version. */
+  checkUpdate(): Promise<Update | null>
+  /** Closes the window when the new version is ready, or opens the download page. */
+  installUpdate(): Promise<void>
 
   isBadWord(word: string): boolean
   suggest(word: string): Promise<string[]>

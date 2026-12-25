@@ -18,6 +18,7 @@ const ENCODER_ARGS: Record<Encoder, (quality: string) => string[]> = {
 let job: ChildProcess | null = null
 let running = false
 let cancelled = false
+export const isExporting = (): boolean => running
 let end: Promise<void> = Promise.resolve()
 /** Waits until the current export has cleaned up. */
 export const exportEnd = (): Promise<void> => end

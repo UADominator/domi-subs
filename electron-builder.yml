@@ -1,0 +1,30 @@
+# Linux packages only. scripts/package.mjs builds the Windows exe.
+appId: com.uadominator.domisubs
+directories: { output: dist/linux }
+asar: false
+npmRebuild: false
+files:
+  - package.json
+  - out
+  - config
+  # The app uses the installed Claude Code, and Vite has already bundled the page libraries.
+  - '!node_modules/@anthropic-ai/claude-agent-sdk-*/**'
+  - '!node_modules/{lucide-react,react,react-dom,jassub}/**'
+linux:
+  target: [AppImage, deb, rpm, pacman]
+  executableName: domi-subs
+  artifactName: '${name}_${version}_${arch}.${ext}'
+  # scripts/package-linux.mjs makes it from assets/icon.svg.
+  icon: icon.png
+  syncDesktopName: true
+  category: AudioVideo
+  maintainer: Dominator <115868968+UADominator@users.noreply.github.com>
+# "fpm" adds to the default dependencies, "depends" replaces them.
+deb: { fpm: ['--depends=ffmpeg'] }
+# Fedora and openSUSE have different names for the ffmpeg package.
+rpm: { fpm: ['--depends=/usr/bin/ffmpeg'] }
+pacman:
+  artifactName: '${name}_${version}_x86_64.pkg.tar.zst'
+  compression: zstd
+  # The default list has packages that Arch removed.
+  depends: [ffmpeg, gtk3, nss, alsa-lib, libxss, libnotify, libsecret, mesa, xdg-utils]

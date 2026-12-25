@@ -4,20 +4,42 @@ A desktop editor for translating anime subtitles into Ukrainian, by Dominator.
 
 ## Install
 
-You need 64-bit Windows, and `ffmpeg` and `ffprobe` in `PATH`. The chat also needs Claude Code with an active login.
+You need a 64-bit (x86-64) system, and `ffmpeg` and `ffprobe` in `PATH`. The chat also needs Claude Code with an active login.
+
+### Windows
 
 1. Download `domi-subs.exe` from the [latest release](https://github.com/UADominator/domi-subs/releases/latest).
 2. Start it. The exe is not signed, so Windows can show a SmartScreen warning.
 3. Choose a folder. The default is `domi-subs` in the root of the drive that holds the downloaded exe. If the folder that you pick with the browse button has other files, the app gets its own `domi-subs` subfolder.
 4. Click "Встановити". The exe copies itself to the folder, unpacks the app, starts it and deletes the downloaded file.
 
-To update, close the app and start the new `domi-subs.exe` from any folder. It finds the installed copy and replaces it only when its own version is higher.
+To update, select "Перевірити оновлення" in the "⋯" menu. The app checks for a new version only when you ask, and installs it only when you click "Оновити". You can also close the app and start the new `domi-subs.exe` from any folder. It finds the installed copy and replaces it only when its own version is higher.
 
 To uninstall, use the Windows list of apps. Your data stays in `data\` unless you select the checkbox that removes it. The uninstaller does not touch the files beside your videos.
 
+### Linux
+
+Download the file for your distribution from the [latest release](https://github.com/UADominator/domi-subs/releases/latest):
+
+| Distribution | File | Install |
+| --- | --- | --- |
+| Debian, Ubuntu, Mint | `.deb` | `sudo apt install ./<file>.deb` |
+| Fedora | `.rpm` | `sudo dnf install ./<file>.rpm` |
+| openSUSE | `.rpm` | `sudo zypper install --allow-unsigned-rpm ./<file>.rpm` |
+| Arch | `.pkg.tar.zst` | `sudo pacman -U ./<file>.pkg.tar.zst` |
+| Any other | `.AppImage` | `chmod +x <file>.AppImage`, then run it |
+
+The packages install `ffmpeg` too. For the AppImage, install `ffmpeg` yourself. The default `ffmpeg` of Fedora and openSUSE can lack the `libx264` encoder. In that case, install the full version from RPM Fusion or Packman.
+
+Export uses the NVIDIA encoder by default. Without an NVIDIA card, select `libx264` in the settings.
+
+To update, select "Перевірити оновлення" in the "⋯" menu. The AppImage replaces itself with the new version. For a package, the app opens the download page, and you install the new file the same way. To uninstall, remove the `domi-subs` package or delete the AppImage.
+
+The packages install the app into `/opt/Domi subs`. All your data is in `~/.config/domi-subs`, and it stays there after you uninstall. This folder has the same contents as `data\` in the table below.
+
 ### What the app creates
 
-In the install folder:
+In the install folder on Windows:
 
 | Path | Contents |
 | --- | --- |
@@ -63,6 +85,7 @@ You also need Node.js 24. Start `start.bat`. The first start installs the depend
 | `npm run typecheck` | Check the types |
 | `npm test` | Run the unit tests |
 | `npm run package` | Build the single exe `dist/domi-subs.exe` |
+| `npm run package:linux` | Build the Linux packages into `dist/linux/`, needs Docker |
 
 ## Settings
 

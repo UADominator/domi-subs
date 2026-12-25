@@ -51,7 +51,7 @@ const TOOLS: Record<string, [description: string, input: z.ZodRawShape]> = {
   set_styles: ['Change styles, or create them when the name is new. A new style is a copy of "basedOn". Fields have the names from get_styles, colours are "#RRGGBB" or "&HAABBGGRR".', {
     items: z.array(z.object({ name: z.string(), basedOn: z.string().optional(), fields: z.record(z.string(), z.string()) }))
   }],
-  get_fonts: ['Find fonts in the video and in Windows by a part of the name.', { query: z.string().default('') }],
+  get_fonts: ['Find fonts in the video and in the system by a part of the name.', { query: z.string().default('') }],
   set_animation: ['Replace the points of a sign, and its fades. Between points the position, scale and rotation change evenly. One point = the sign stands still. A value that is not given stays as it is. Coordinates belong to the script frame, times are milliseconds of the episode.', {
     id, fadeIn: ms.optional(), fadeOut: ms.optional(),
     points: z.array(z.object({
@@ -77,9 +77,10 @@ const TOOLS: Record<string, [description: string, input: z.ZodRawShape]> = {
 }
 
 async function findClaude(): Promise<string> {
-  const local = join(homedir(), '.local', 'bin', 'claude.exe')
+  const [name, finder] = process.platform === 'win32' ? ['claude.exe', 'where'] : ['claude', 'which']
+  const local = join(homedir(), '.local', 'bin', name)
   if (existsSync(local)) return local
-  const found = await promisify(execFile)('where', ['claude.exe']).then((r) => r.stdout.split(/\r?\n/)[0].trim(), () => '')
+  const found = await promisify(execFile)(finder, [name]).then((r) => r.stdout.split(/\r?\n/)[0].trim(), () => '')
   if (!found) throw new Error('Claude Code не знайдено. Установіть його та увійдіть в обліковий запис.')
   return found
 }

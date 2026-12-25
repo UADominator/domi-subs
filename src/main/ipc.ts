@@ -19,6 +19,7 @@ import { resetSettings, savePrompt, saveSettings, settings, systemPrompt } from 
 import * as spell from './spell'
 import * as storage from './storage'
 import { findTracks, openTrack } from './tracks'
+import { cancelUpdate, checkUpdate, installUpdate } from './update'
 import { sendToPage, window } from './window'
 
 const PICK: Record<FileKind, string[]> = { project: [...VIDEO, 'ass'], video: VIDEO, track: ['ass', 'ssa', 'srt', 'vtt', ...VIDEO] }
@@ -151,7 +152,10 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
 
   exportVideo: exportTo,
   exportClip: exportClipTo,
-  cancelExport,
+  cancelExport: () => { cancelExport(); cancelUpdate() },
+
+  checkUpdate,
+  installUpdate: () => withProgress('Завантаження оновлення', true, installUpdate),
 
   suggest: spell.suggest,
   addWord: async (word: string) => { await spell.addWord(word); sendToPage('spellReady') },

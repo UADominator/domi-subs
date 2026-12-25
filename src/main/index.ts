@@ -21,7 +21,11 @@ function reloadSettings(): void {
 }
 
 // Data stays beside the app. A test run passes its own folder.
-if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getAppPath(), 'data'))
+// A Linux package installs the app into a read-only folder.
+if (!app.commandLine.hasSwitch('user-data-dir')) {
+  const inPackage = process.platform === 'linux' && app.isPackaged
+  app.setPath('userData', inPackage ? join(app.getPath('appData'), 'domi-subs') : join(app.getAppPath(), 'data'))
+}
 registerScheme()
 // Two windows with one episode would write over each other.
 const isFirst = app.requestSingleInstanceLock()

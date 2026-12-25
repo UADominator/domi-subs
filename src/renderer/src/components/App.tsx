@@ -1,10 +1,10 @@
 import { type CSSProperties, useEffect, useState } from 'react'
-import { ChevronDown, Clapperboard, Download, Ellipsis, FolderOpen, History, Redo2, Settings as SettingsIcon, Undo2, X } from 'lucide-react'
+import { ChevronDown, Clapperboard, Download, Ellipsis, FolderOpen, History, Redo2, RefreshCw, Settings as SettingsIcon, Undo2, X } from 'lucide-react'
 import type { Progress } from '../../../shared/api'
 import { hint } from '../state/commands'
 import { editor, redo, undo } from '../state/editor'
 import { layout } from '../state/layout'
-import { attempt, notice } from '../state/notice'
+import { attempt, notice, notify, offer } from '../state/notice'
 import { chooseFolder, fileName, open, project } from '../state/project'
 import { useSettings } from '../state/settings'
 import { Editor } from './Editor'
@@ -22,7 +22,7 @@ const clamp = (value: number, min: number, max: number): number => Math.min(max,
 
 function Status() {
   const [progress, setProgress] = useState<Progress | null>(null)
-  const { text, isError } = notice.use()
+  const { text, isError, action } = notice.use()
   useEffect(() => window.api.onProgress(setProgress), [])
   if (progress) return (
     <div className="status" role="status">
@@ -33,7 +33,8 @@ function Status() {
   return text ? (
     <div className={`status ${isError ? 'bad' : ''}`} role="status">
       <span data-tip={text}>{text}</span>
-      {isError && <IconButton icon={X} label="Закрити" onClick={() => notice.set({ text: '' })} />}
+      {action && <button onClick={action.run}>{action.label}</button>}
+      {(isError || action) && <IconButton icon={X} label="Закрити" onClick={() => notify('')} />}
     </div>
   ) : null
 }
@@ -55,6 +56,16 @@ function OpenButtons() {
   )
 }
 
+async function checkUpdate(): Promise<void> {
+  notify('Перевірка оновлень…')
+  const update = await window.api.checkUpdate()
+  if (!update) return notify('У вас остання версія')
+  offer(`Доступна версія ${update.version}`, update.canInstall ? 'Оновити' : 'Завантажити', () => {
+    notify('')
+    attempt(window.api.installUpdate)()
+  })
+}
+
 function Header({ onExport, onSettings }: { onExport: () => void; onSettings: () => void }) {
   const { path, saving } = project.use()
   const { past, future } = editor.use()
@@ -70,6 +81,7 @@ function Header({ onExport, onSettings }: { onExport: () => void; onSettings: ()
       <Menu icon={Ellipsis} label="Інші дії">
         <MenuItem icon={History} disabled={!path} onClick={attempt(() => window.api.openBackups(path!))}>Попередні версії</MenuItem>
         <MenuItem icon={SettingsIcon} onClick={onSettings}>Налаштування</MenuItem>
+        <MenuItem icon={RefreshCw} onClick={attempt(checkUpdate)}>Перевірити оновлення</MenuItem>
       </Menu>
     </header>
   )

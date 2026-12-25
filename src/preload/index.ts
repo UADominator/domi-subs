@@ -72,6 +72,9 @@ const api: Api = {
   cancelExport: call('cancelExport'),
   onProgress: (cb) => on('progress', cb),
 
+  checkUpdate: call('checkUpdate'),
+  installUpdate: call('installUpdate'),
+
   isBadWord,
   suggest: call('suggest'),
   addWord: call('addWord'),

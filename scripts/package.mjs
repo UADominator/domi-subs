@@ -21,6 +21,8 @@ const [app] = await packager({
   ignore: [
     // The folder "data" is private and must stay out.
     /^\/(?!(package\.json|out|config|node_modules)(\/|$))/,
+    // Caches of the development tools, with compiled source code and local paths.
+    /^\/node_modules\/\./,
     // The app uses the installed Claude Code, and Vite has already bundled the page libraries.
     /^\/node_modules\/(@anthropic-ai\/claude-agent-sdk-|(lucide-react|react|react-dom|jassub)(\/|$))/
   ]
