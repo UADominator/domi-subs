@@ -26,7 +26,7 @@ export function RowMenu({ x, y, close }: { x: number; y: number; close: () => vo
   return (
     <div ref={box} className="popup floating" onClick={close}>
       <MenuItem icon={Repeat} onClick={COMMANDS.replay}>Відтворити</MenuItem>
-      <MenuItem icon={Sparkles} onClick={translate}>Перекласти за допомогою Claude</MenuItem>
+      <MenuItem icon={Sparkles} onClick={translate}>Перекласти за допомогою ШІ</MenuItem>
       <hr />
       <MenuItem icon={Check} onClick={() => setStatus('ok')}>Готово</MenuItem>
       <MenuItem icon={CircleHelp} onClick={COMMANDS.doubt}>Сумнівно</MenuItem>

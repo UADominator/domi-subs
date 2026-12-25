@@ -45,6 +45,10 @@
     "encoder": "h264_nvenc",
     "quality": 20
   },
+  "agent": {
+    "kind": "claude",
+    "command": ""
+  },
   "claude": {
     "model": "",
     "prompts": [

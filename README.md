@@ -4,7 +4,7 @@ A desktop editor for translating anime subtitles into Ukrainian, by Dominator.
 
 ## Install
 
-You need 64-bit Windows, and `ffmpeg` and `ffprobe` in `PATH`. The chat also needs Claude Code with an active login.
+You need 64-bit Windows, and `ffmpeg` and `ffprobe` in `PATH`. The chat also needs one of the [supported agents](#agents-for-the-chat) with an active login.
 
 1. Download `domi-subs.exe` from the [latest release](https://github.com/UADominator/domi-subs/releases/latest).
 2. Start it. The exe is not signed, so Windows can show a SmartScreen warning.
@@ -47,10 +47,24 @@ In Windows: optional shortcuts on the desktop and in the Start menu, and an entr
 - Video preview with real `.ass` rendering, a line table and a timeline with the audio waveform.
 - A list of all episodes in a folder. Each folder remembers where its subtitles come from and where the translation goes.
 - A style editor with a preview. Changed styles are kept for other episodes.
-- Claude chat beside the editor, a glossary and a Ukrainian spellchecker. Claude can also look at a video frame, edit timing, styles and sign animation, and use fragments.
+- A chat with an AI agent beside the editor, a glossary and a Ukrainian spellchecker. The agent can also look at a video frame, edit timing, styles and sign animation, and use fragments.
 - Sign placement and animation, reusable fragments, text recognition from image subtitles and from the picture.
 - Short clips: hold Alt and drag on the timeline, then save the marked part. Subtitles and the vertical 9:16 format are optional.
 - Export to a burned-in video, a video with a subtitle track, or a plain `.ass` file.
+
+## Agents for the chat
+
+Claude is the default. Choose another agent in the settings, on the page "Агент". The other agents work through the [Agent Client Protocol](https://agentclientprotocol.com).
+
+| Agent | What you need |
+| --- | --- |
+| Claude | Claude Code |
+| Codex | Node.js and `codex login`. The first message downloads the adapter `@agentclientprotocol/codex-acp`. |
+| Antigravity | Antigravity CLI (`agy`) 1.5 or later |
+| OpenCode | OpenCode |
+| "Інший" | Your own command that starts an ACP agent with support for MCP over HTTP |
+
+The app turns off the shell and the file editing of Codex, Antigravity and OpenCode. For your own command it can only refuse the requests for permission.
 
 ## Run from the source code
 

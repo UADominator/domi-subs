@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowLeftToLine, ArrowRightToLine, Check, CircleHelp, Code, CopyCheck, Ellipsis, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { charsPerSecond, replaceWord } from '../../../shared/checks'
 import { plainOriginal, plainText } from '../../../shared/document'
+import { AGENT_NAMES } from '../../../shared/settings'
 import { termInOriginal } from '../../../shared/glossary'
 import { sameTiming } from '../../../shared/signs'
 import { getStyles } from '../../../shared/styles'
@@ -85,7 +86,7 @@ export function Editor() {
   const { doc, selected } = editor.use()
   const { terms, tracks, shown, path, video } = project.use()
   const { busy } = chat.use()
-  const { checks } = useSettings()
+  const { checks, agent } = useSettings()
   const [raw, setRaw] = useState(false)
   const line = activeLine()
   if (!line) return <div className="editor empty">{path ? (doc.lines.length ? 'Виберіть рядок у таблиці або на таймлайні' : 'Рядків немає') : 'Перетягніть сюди відео або файл .ass'}</div>
@@ -126,7 +127,7 @@ export function Editor() {
       <div className="bar">
         <button className="primary" data-tip={hint('Готово, до наступного рядка', 'approve')} onClick={COMMANDS.approve}><Check size={16} />Готово</button>
         <button data-tip={hint('Позначити як сумнівний', 'doubt')} onClick={COMMANDS.doubt}><CircleHelp size={16} />Сумнівно</button>
-        <button disabled={busy} data-tip="Перекласти за допомогою Claude" onClick={() => { layout.set({ tab: 'chat' }); sendMessage(settings().claude.translateSelected) }}><Sparkles size={16} />Claude</button>
+        <button disabled={busy} data-tip="Перекласти за допомогою ШІ" onClick={() => { layout.set({ tab: 'chat' }); sendMessage(settings().claude.translateSelected) }}><Sparkles size={16} />{AGENT_NAMES[agent.kind]}</button>
         <span className="space" />
         {selected.size > lines.length && <small>Виділено: {selected.size}</small>}
         <MoreMenu raw={raw} toggleRaw={() => setRaw(!raw)} />

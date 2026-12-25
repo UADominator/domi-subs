@@ -1,12 +1,14 @@
 import { useEffect, useRef } from 'react'
 import { ListTodo, MessageSquarePlus, SendHorizontal, Square } from 'lucide-react'
+import { AGENT_NAMES } from '../../../shared/settings'
 import { chat, draft, newChat, sendMessage, stopChat } from '../state/chat'
 import { useSettings } from '../state/settings'
 import { IconButton, Menu, MenuItem } from './ui'
 
 export function ChatPanel() {
   const { messages, busy } = chat.use()
-  const { claude } = useSettings()
+  const { claude, agent } = useSettings()
+  const name = AGENT_NAMES[agent.kind]
   const { text } = draft.use()
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => { void end.current?.scrollIntoView() }, [messages, busy])
@@ -19,11 +21,11 @@ export function ChatPanel() {
     <div className="panel chat">
       <div className="messages">
         {messages.map((m, i) => m.text.trim() && <div key={i} className={`message ${m.from}`}>{m.text.trim()}</div>)}
-        {busy && <div className="message tool">Claude працює…</div>}
+        {busy && <div className="message tool">{name} працює…</div>}
         <div ref={end} />
       </div>
       <div className="compose">
-        <textarea aria-label="Повідомлення" placeholder="Повідомлення для Claude" value={text} onChange={(e) => draft.set({ text: e.target.value })}
+        <textarea aria-label="Повідомлення" placeholder={agent.kind === 'custom' ? 'Повідомлення для агента' : `Повідомлення для ${name}`} value={text} onChange={(e) => draft.set({ text: e.target.value })}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey) { e.preventDefault(); send() } }} />
         <div className="bar">
           <Menu icon={ListTodo} label="Готові завдання" text="Завдання">

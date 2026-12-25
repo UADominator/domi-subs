@@ -17,7 +17,7 @@ import { IconButton, Menu, MenuItem } from './ui'
 const ROW_HEIGHT = 40
 const SPARE_ROWS = 6
 const FILTERS: Record<Filter, string> = { all: 'Усі', new: 'Нові', review: 'На перевірку', issues: 'Проблеми' }
-const STATUS_TITLES: Record<Status, string> = { '': 'Без перекладу', ai: 'Перекладено Claude', doubt: 'Сумнівно', ok: 'Готово' }
+const STATUS_TITLES: Record<Status, string> = { '': 'Без перекладу', ai: 'Перекладено ШІ', doubt: 'Сумнівно', ok: 'Готово' }
 
 const cellText = (text: string): string => (isDrawing(text) ? 'Малюнок' : visible(text))
 

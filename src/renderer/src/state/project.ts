@@ -187,7 +187,7 @@ async function load(file: string, opening: number): Promise<boolean> {
   }
   // Claude remembers the ids of the lines: when they differ, it starts from the beginning.
   chat.set({
-    messages: [], session: null, ...(now.path === path ? chat.get() : session?.chat), busy: false, ...(isEdited || known ? {} : { session: null })
+    messages: [], session: null, agent: undefined, ...(now.path === path ? chat.get() : session?.chat), busy: false, ...(isEdited || known ? {} : { session: null })
   })
   savedDoc = doc
   savedTerms = terms

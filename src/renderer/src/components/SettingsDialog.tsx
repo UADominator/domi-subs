@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { FolderOpen, Plus, X } from 'lucide-react'
-import { type Command, COMMANDS, type Settings } from '../../../shared/settings'
+import { type Agent, AGENT_NAMES, AGENTS, type Command, COMMANDS, type Settings } from '../../../shared/settings'
 import { attempt, notify } from '../state/notice'
 import { keyLabel, keyName } from '../state/keys'
 import { useSettings } from '../state/settings'
@@ -98,13 +98,20 @@ function Export({ value: { export: e }, change }: PageProps) {
   </>
 }
 
-function Claude({ value: { claude }, change }: PageProps) {
+function AgentPage({ value: { agent, claude }, change }: PageProps) {
   const [rules, setRules] = useState<string | null>(null)
   useEffect(() => { attempt(async () => setRules(await window.api.prompt()))() }, [])
   const setPrompt = (at: number, patch: Partial<Settings['claude']['prompts'][number]>): void =>
     change('claude', { prompts: claude.prompts.map((p, i) => (i === at ? { ...p, ...patch } : p)) })
   return <>
-    <Row label="Модель" note="якщо порожньо, використовується стандартна"><TextInput value={claude.model} onChange={(model) => change('claude', { model })} /></Row>
+    <Row label="Агент" note="має бути встановлений, з виконаним входом"><select value={agent.kind} onChange={(e) => change('agent', { kind: e.target.value as Agent })}>
+      {AGENTS.map((a) => <option key={a} value={a}>{a === 'custom' ? 'Інший' : AGENT_NAMES[a]}</option>)}
+    </select></Row>
+    {agent.kind === 'claude' && <Row label="Модель" note="якщо порожньо, використовується стандартна"><TextInput value={claude.model} onChange={(model) => change('claude', { model })} /></Row>}
+    {agent.kind === 'custom' && <>
+      <Row label="Команда запуску" note="агент із підтримкою ACP"><TextInput value={agent.command} onChange={(command) => change('agent', { command })} /></Row>
+      <p className="muted">Програма відхиляє запити агента на файли й команди, але не може заборонити те, про що він не питає.</p>
+    </>}
     <h3>Готові завдання</h3>
     {claude.prompts.map((p, i) => <div key={i} className="prompt">
       <div className="bar"><TextInput value={p.label} onChange={(label) => setPrompt(i, { label })} />
@@ -112,7 +119,7 @@ function Claude({ value: { claude }, change }: PageProps) {
       <TextInput rows={3} value={p.text} onChange={(text) => setPrompt(i, { text })} />
     </div>)}
     <button onClick={() => change('claude', { prompts: [...claude.prompts, { label: 'Нове завдання', text: '' }] })}><Plus size={14} />Додати завдання</button>
-    <h3>Запит для кнопки «Claude»</h3>
+    <h3>Запит для кнопки перекладу</h3>
     <TextInput rows={3} value={claude.translateSelected} onChange={(translateSelected) => change('claude', { translateSelected })} />
     <h3>Правила перекладу</h3>
     {rules !== null && <TextInput rows={14} value={rules} onChange={(text) => attempt(async () => { await window.api.savePrompt(text); setRules(text) })()} />}
@@ -120,7 +127,7 @@ function Claude({ value: { claude }, change }: PageProps) {
 }
 
 const PAGES = {
-  general: ['Загальне', General], keys: ['Клавіші', Keys], claude: ['Claude', Claude], signs: ['Написи', Signs], export: ['Експорт', Export]
+  general: ['Загальне', General], keys: ['Клавіші', Keys], agent: ['Агент', AgentPage], signs: ['Написи', Signs], export: ['Експорт', Export]
 } as const
 
 export function SettingsDialog({ close }: { close: () => void }) {
