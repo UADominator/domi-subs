@@ -1,13 +1,10 @@
 import { spawn } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { createWriteStream } from 'node:fs'
 import { chmod, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { Readable } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
 import { app, net, shell } from 'electron'
 import type { Update } from '../shared/api'
 import { isNewer } from '../shared/version'
+import { download as downloadFile } from './download'
 import { isExporting } from './export'
 import type { OnProgress } from './ffmpeg'
 import { window } from './window'
@@ -34,22 +31,6 @@ export async function checkUpdate(): Promise<Update | null> {
   return isNewer(version, app.getVersion()) ? { version, canInstall } : null
 }
 
-async function save(asset: Asset, path: string, onProgress: OnProgress, signal: AbortSignal): Promise<void> {
-  const response = await net.fetch(asset.browser_download_url, { signal })
-  if (!response.ok || !response.body) throw new Error(`Не вдалося завантажити оновлення: GitHub відповів ${response.status}`)
-  const hash = createHash('sha256')
-  let done = 0
-  await pipeline(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]), async function* (chunks: AsyncIterable<Uint8Array>) {
-    for await (const chunk of chunks) {
-      hash.update(chunk)
-      done += chunk.length
-      onProgress(done / asset.size * 100)
-      yield chunk
-    }
-  }, createWriteStream(path), { signal })
-  if (asset.digest !== `sha256:${hash.digest('hex')}`) throw new Error('Файл оновлення пошкоджено. Спробуйте ще раз.')
-}
-
 /** Downloads the new version and closes the window. The new version starts after the app has quit. */
 export async function installUpdate(onProgress: OnProgress): Promise<void> {
   if (!found) return
@@ -62,7 +43,8 @@ export async function installUpdate(onProgress: OnProgress): Promise<void> {
   const path = appImage ? `${appImage}.part` : join(app.getPath('temp'), `domi-subs-${found.tag_name}.exe`)
   const { signal } = download = new AbortController()
   try {
-    await save(asset, path, onProgress, signal)
+    const { browser_download_url: url, size, digest } = asset
+    await downloadFile({ url, size, sha256: digest?.replace('sha256:', '') ?? '' }, path, (done) => onProgress(done / size * 100), signal)
     if (appImage) {
       await chmod(path, 0o755)
       await rename(path, appImage)

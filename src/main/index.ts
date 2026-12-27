@@ -6,6 +6,7 @@ import { cancelExport, exportEnd } from './export'
 import { fileFrom, openInPage, registerIpc } from './ipc'
 import { handleScheme, registerScheme } from './protocol'
 import { loadSettings, settings } from './settings'
+import { cancelSpeechDownload, endSpeech, updateIdle } from './speech'
 import * as spell from './spell'
 import { cleanCache } from './storage'
 import { createWindow, sendToPage, window } from './window'
@@ -17,6 +18,7 @@ function reloadSettings(): void {
   try {
     if (!loadSettings()) return
     acp.endUnused()
+    updateIdle()
     sendToPage('settings', settings())
   } catch (e) {
     sendToPage('settingsError', (e as Error).message)
@@ -48,7 +50,7 @@ void app.whenReady().then(() => {
   registerIpc()
   createWindow()
   window().on('focus', reloadSettings)
-  window().on('closed', () => { claude.stop(); acp.stop(); cancelExport() })
+  window().on('closed', () => { claude.stop(); acp.stop(); cancelExport(); cancelSpeechDownload() })
   app.on('second-instance', (_e, argv, folder) => {
     if (window().isDestroyed()) return
     if (window().isMinimized()) window().restore()
@@ -59,5 +61,5 @@ void app.whenReady().then(() => {
   spell.load().then(() => sendToPage('spellReady')).catch((e) => console.error('Spellchecker:', e))
   cleanCache().catch((e) => console.error('Cache:', e))
 })
-// A cancelled export still has to delete its unfinished files, and an agent outlives the app.
-app.on('window-all-closed', () => { void Promise.all([exportEnd(), acp.endAgent()]).then(() => app.quit()) })
+// A cancelled export or download still has to delete its unfinished files, and an agent and the speech model outlive the app.
+app.on('window-all-closed', () => { void Promise.all([exportEnd(), acp.endAgent(), endSpeech()]).then(() => app.quit()) })

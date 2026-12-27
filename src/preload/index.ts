@@ -49,6 +49,15 @@ const api: Api = {
   frame: call('frame'),
   colors: call('colors'),
 
+  speechModels: call('speechModels'),
+  downloadSpeech: call('downloadSpeech'),
+  prepareSpeech: call('prepareSpeech'),
+  addSpeechModel: call('addSpeechModel'),
+  removeSpeechModel: call('removeSpeechModel'),
+  unloadSpeech: call('unloadSpeech'),
+  onSpeechLoaded: (cb) => on('speechLoaded', cb),
+  transcribe: call('transcribe'),
+
   saveAss: call('saveAss'),
   backup: call('backup'),
   openBackups: call('openBackups'),

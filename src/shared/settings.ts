@@ -26,6 +26,8 @@ export const settingsSchema = z.object({
   source: z.object({ languages: z.array(z.string()), skipTitles: pattern }),
   /** Track language -> Tesseract language. Image tracks in other languages are not read. */
   ocr: z.object({ languages: z.record(z.string(), z.string()) }),
+  /** How long the model stays in memory after the last phrase. */
+  speech: z.object({ idleMinutes: z.number().min(0).max(1440) }),
   segments: z.object({ names: z.record(z.string(), pattern), songSeconds: z.number(), songToleranceSeconds: z.number() }),
   signs: z.object({
     gapMs: z.number(), snapDistance: z.number().min(0),

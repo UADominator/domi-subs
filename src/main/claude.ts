@@ -39,6 +39,10 @@ export const TOOLS: Record<string, [description: string, input: z.ZodRawShape]> 
   read_burned_text: ['Read text that is part of the video picture, and find when it appears and disappears. Works for still, light letters with a dark outline or background, at most 30 seconds in each direction. Changes nothing: add the line with add_lines. The text can have recognition mistakes.', {
     time: ms.describe('Milliseconds. A moment when the text is fully visible'), x: z.number().describe('A point on a letter, in the script frame'), y: z.number()
   }],
+  transcribe_audio: ['Recognize the speech in a part of the episode with a speech model on this computer, at most 60 seconds. The user sees the result too. Start a little before the phrase and end a little after it: the times of a line often cut it. The text can have mistakes, mostly in names, quiet words and speech over music.', {
+    start: ms, end: ms
+  }],
+  get_transcripts: ['Read the speech that is already recognized in a part of the episode, with the corrections of the user.', { from: ms, to: ms }],
   add_shapes: ['Draw shapes, for example to cover a sign in the video. x and y are the middle, all sizes are in the script frame. A higher layer covers a lower one. Returns their ids. Drawings of one style that touch in time are one row. To change the time or layer of one shape, or to delete it, use the tools for lines with the scope "shape". To animate it, use set_animation with the scope "shape".', {
     items: z.array(z.object({
       kind: z.enum(SHAPE_KINDS), start: ms, end: ms, x: z.number(), y: z.number(), width: side, height: side, radius: z.number().positive().optional().describe('Only for "round"'),

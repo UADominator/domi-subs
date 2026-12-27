@@ -30,7 +30,7 @@ function Status() {
     <div className="status" role="status">
       <span>{progress.label}{progress.percent !== null && ` ${Math.round(progress.percent)}%`}</span>
       {progress.elapsed !== undefined && <small className="times">Минуло {formatDuration(progress.elapsed)}{left !== null && `, лишилося ${formatDuration(left)}`}</small>}
-      {progress.cancellable && <button onClick={() => void window.api.cancelExport()}>Скасувати</button>}
+      {progress.job !== null && <button onClick={() => void window.api.cancelExport(progress.job!)}>Скасувати</button>}
     </div>
   )
   return text ? (

@@ -6,6 +6,7 @@ import { EpisodesPanel } from './EpisodesPanel'
 import { FragmentsPanel } from './FragmentsPanel'
 import { GlossaryPanel } from './GlossaryPanel'
 import { SignPanel } from './SignPanel'
+import { SpeechPanel } from './SpeechPanel'
 import { StylesPanel } from './StylesPanel'
 import { Splitter } from './ui'
 
@@ -15,7 +16,8 @@ const PANELS: Record<Tab, [title: string, panel: ComponentType]> = {
   glossary: ['Глосарій', GlossaryPanel],
   fragments: ['Фрагменти', FragmentsPanel],
   signs: ['Написи', SignPanel],
-  styles: ['Стилі', StylesPanel]
+  styles: ['Стилі', StylesPanel],
+  speech: ['Розпізнавання', SpeechPanel]
 }
 
 const MIN_DRAG = 5

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { dialog, ipcMain } from 'electron'
-import type { ClipOptions, ExportOptions, FileKind, OpenedVideo, ToolResult } from '../shared/api'
+import type { ClipOptions, ExportOptions, FileKind, OpenedVideo, Progress, ToolResult } from '../shared/api'
 import type { Fragment } from '../shared/fragment'
 import { formatTime } from '../shared/time'
 import { parseCsv, type Term, toCsv } from '../shared/glossary'
@@ -10,13 +10,14 @@ import * as acp from './acp'
 import * as claude from './claude'
 import { cancelExport, exportClip, exportVideo } from './export'
 import type { Settings } from '../shared/settings'
-import { matrixOf, type OnProgress, probe, sourceQuality } from './ffmpeg'
+import { matrixOf, probe, sourceQuality } from './ffmpeg'
 import { readColors, readFrame } from './frame'
 import { finishedAt, readFolder, setFolder, VIDEO, videoFor, workPath } from './folders'
 import * as media from './media'
 import { readBurned } from './ocr'
 import { serve } from './protocol'
 import { resetSettings, savePrompt, saveSettings, settings, systemPrompt } from './settings'
+import { addSpeechModel, cancelSpeechDownload, downloadSpeech, mmprojBeside, prepareSpeech, removeSpeechModel, speechModels, transcribe, unloadSpeech, updateIdle } from './speech'
 import * as spell from './spell'
 import * as storage from './storage'
 import { findTracks, openTrack } from './tracks'
@@ -25,27 +26,43 @@ import { sendToPage, window } from './window'
 
 const PICK: Record<FileKind, string[]> = { project: [...VIDEO, 'ass'], video: VIDEO, track: ['ass', 'ssa', 'srt', 'vtt', ...VIDEO] }
 
-async function withProgress<T>(label: string, cancellable: boolean, task: (onProgress: OnProgress) => Promise<T>, isRender = false): Promise<T> {
+interface Job { progress: Progress; cancel: (() => void) | null }
+const jobs = new Map<number, Job>()
+let lastJob = 0
+/** The status bar has room for one: the newest that can be cancelled, else the newest. */
+function showJob(): void {
+  const all = [...jobs.values()]
+  sendToPage('progress', (all.findLast((j) => j.cancel) ?? all.at(-1))?.progress ?? null)
+}
+
+async function withProgress<T>(label: string, cancel: Job['cancel'], task: (onProgress: (percent: number | null, text?: string) => void) => Promise<T>, isRender = false): Promise<T> {
   const start = performance.now()
+  const id = ++lastJob
   let last: number | null = null
-  const show = (percent: number | null): void => {
+  let isOver = false
+  const show = (percent: number | null, text = label): void => {
+    // A part of a failed task can still run.
+    if (isOver) return
     last = percent
-    sendToPage('progress', { label, percent, cancellable, elapsed: isRender ? performance.now() - start : undefined })
+    jobs.set(id, { cancel, progress: { label: text, percent, job: cancel && id, elapsed: isRender ? performance.now() - start : undefined } })
+    showJob()
   }
   show(null)
   // ffmpeg reports no time before the first encoded frame, but the clock must run.
   const timer = isRender ? setInterval(() => show(last), 1000) : undefined
   try { return await task(show) } finally {
     clearInterval(timer)
-    sendToPage('progress', null)
+    isOver = true
+    jobs.delete(id)
+    showJob()
   }
 }
 
-const openVideo = (path: string): Promise<OpenedVideo> => withProgress('Відкриття відео', false, async (onProgress) => {
+const openVideo = (path: string): Promise<OpenedVideo> => withProgress('Відкриття відео', null, async (onProgress) => {
   const p = await probe(path)
   const glossaryPath = join(dirname(path), settings().files.glossary)
   const [found, fontFiles, preview, glossary] = await Promise.all([
-    findTracks(path, p, () => sendToPage('progress', { label: 'Розпізнавання субтитрів із зображень', percent: null, cancellable: false })), media.fonts(path, p), media.preview(path, p, onProgress), storage.readIfExists(glossaryPath)
+    findTracks(path, p, () => onProgress(null, 'Розпізнавання субтитрів із зображень')), media.fonts(path, p), media.preview(path, p, onProgress), storage.readIfExists(glossaryPath)
   ])
   return {
     path, quality: sourceQuality(p), matrix: matrixOf(p), duration: p.duration, fps: p.fps, chapters: p.chapters,
@@ -62,12 +79,27 @@ async function askSavePath(suggested: string, extension: string): Promise<string
   return r.canceled ? null : r.filePath
 }
 
+async function pickModelFile(title: string, near?: string): Promise<string | null> {
+  const r = await dialog.showOpenDialog(window(), { title, defaultPath: near, properties: ['openFile'], filters: [{ name: title, extensions: ['gguf'] }] })
+  return r.canceled ? null : r.filePaths[0]
+}
+
+async function addModel(): Promise<string | null> {
+  const model = await pickModelFile('Файл моделі')
+  if (!model) return null
+  if (/mmproj/i.test(basename(model))) throw new Error('Це mmproj. Виберіть основний файл моделі.')
+  const mmproj = await mmprojBeside(model) ?? await pickModelFile('Файл mmproj цієї моделі', dirname(model))
+  if (!mmproj) return null
+  const check = new AbortController()
+  return withProgress('Перевірка моделі', () => check.abort(), (onProgress) => addSpeechModel(model, mmproj, onProgress, check.signal))
+}
+
 async function exportTo(o: ExportOptions): Promise<string | null> {
   const base = o.video.slice(0, -extname(o.video).length) + settings().export.nameSuffix
   const extension = o.mode === 'burn' ? 'mp4' : 'mkv'
   const out = await askSavePath(`${base}.${extension}`, extension)
   if (!out) return null
-  const done = await withProgress(`Експорт: ${basename(out)}`, true, (onProgress) => exportVideo(o, out, onProgress), true)
+  const done = await withProgress(`Експорт: ${basename(out)}`, cancelExport, (onProgress) => exportVideo(o, out, onProgress), true)
   return done ? out : null
 }
 
@@ -75,7 +107,7 @@ async function exportClipTo(o: ClipOptions): Promise<string | null> {
   const time = formatTime(o.start).replaceAll(':', '-')
   const out = await askSavePath(`${o.video.slice(0, -extname(o.video).length)} кліп ${time}.mp4`, 'mp4')
   if (!out) return null
-  const done = await withProgress(`Кліп: ${basename(out)}`, true, (onProgress) => exportClip(o, out, onProgress), true)
+  const done = await withProgress(`Кліп: ${basename(out)}`, cancelExport, (onProgress) => exportClip(o, out, onProgress), true)
   return done ? out : null
 }
 
@@ -102,8 +134,8 @@ const callTool = (name: string, args: unknown): Promise<ToolResult> => new Promi
 })
 
 const handlers: Record<string, (...args: any[]) => unknown> = {
-  saveSettings: (s: Settings) => { saveSettings(s); acp.endUnused(); sendToPage('settings', settings()) },
-  resetSettings: () => { resetSettings(); acp.endUnused(); sendToPage('settings', settings()) },
+  saveSettings: (s: Settings) => { saveSettings(s); acp.endUnused(); updateIdle(); sendToPage('settings', settings()) },
+  resetSettings: () => { resetSettings(); acp.endUnused(); updateIdle(); sendToPage('settings', settings()) },
   prompt: systemPrompt,
   savePrompt,
   pickFolder: async (near?: string) => {
@@ -129,7 +161,7 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
   setFolder,
   readAss: storage.readIfExists,
   openTrack,
-  makeProxy: (path: string) => withProgress('Підготовка відео до перегляду', false, async (onProgress) =>
+  makeProxy: (path: string) => withProgress('Підготовка відео до перегляду', null, async (onProgress) =>
     serve(await media.proxy(path, await probe(path), onProgress))),
   peaks: media.peaks,
   catchText: async (path: string, time: number, x: number, y: number) => {
@@ -141,6 +173,14 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
   },
   frame: readFrame,
   colors: readColors,
+
+  speechModels,
+  downloadSpeech: () => withProgress('Завантаження моделі', cancelSpeechDownload, downloadSpeech),
+  prepareSpeech: () => withProgress('Підготовка розпізнавання', cancelSpeechDownload, (onProgress) => prepareSpeech(onProgress)),
+  addSpeechModel: addModel,
+  removeSpeechModel,
+  unloadSpeech,
+  transcribe,
 
   saveAss: storage.writeSafe,
   backup: storage.backup,
@@ -164,10 +204,10 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
 
   exportVideo: exportTo,
   exportClip: exportClipTo,
-  cancelExport: () => { cancelExport(); cancelUpdate() },
+  cancelExport: (job: number) => jobs.get(job)?.cancel?.(),
 
   checkUpdate,
-  installUpdate: () => withProgress('Завантаження оновлення', true, installUpdate),
+  installUpdate: () => withProgress('Завантаження оновлення', cancelUpdate, installUpdate),
 
   suggest: spell.suggest,
   addWord: async (word: string) => { await spell.addWord(word); sendToPage('spellReady') },

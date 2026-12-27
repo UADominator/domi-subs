@@ -21,6 +21,9 @@
   "ocr": {
     "languages": { "eng": "eng", "jpn": "jpn" }
   },
+  "speech": {
+    "idleMinutes": 5
+  },
   "segments": {
     "names": {
       "Opening": "^\\s*(op\\b|opening)",

@@ -6,6 +6,7 @@ import { keepsInnerTags } from '../../../shared/tags'
 import { formatTime } from '../../../shared/time'
 import { textAt } from '../../../shared/tracks'
 import { EDIT_TOOLS } from './agentEdit'
+import { SPEECH_TOOLS } from './agentSpeech'
 import { isArt, oneRow, type Row, rows } from './agentRows'
 import { editLines, editor } from './editor'
 import { player } from './player'
@@ -103,6 +104,7 @@ function getLines({ from, to, only }: { from: number; to: number; only: 'all' | 
 
 const TOOLS: Record<string, (args: any) => string | Promise<string | ToolResult>> = {
   ...EDIT_TOOLS,
+  ...SPEECH_TOOLS,
   get_state: getState,
   get_lines: getLines,
   search_lines: ({ query }: { query: string }) => describe(rows()

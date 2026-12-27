@@ -15,7 +15,7 @@ vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} })
 vi.stubGlobal('window', {
   queryLocalFonts: async () => [],
   api: {
-    settings: () => settings, onSettings: (f: typeof changeSettings) => { changeSettings = f; return () => {} }, onSettingsError: on, onSpellReady: on,
+    settings: () => settings, onSettings: (f: typeof changeSettings) => { changeSettings = f; return () => {} }, onSettingsError: on, onSpellReady: on, onSpeechLoaded: on,
     onChat: (f: typeof answer) => { answer = f; return () => {} }, isBadWord: () => false, savedStyles: async () => [], library: async () => [],
     chatSend: async (_text: string, session: string | null) => { sent.push(session) },
     videoFor: async () => null, pick: async () => null, workPath: async (file: string) => file, readAss: async () => text, backup: async () => {},

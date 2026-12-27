@@ -52,8 +52,8 @@ export interface FrameOptions {
 /** x and y go from 0 to 1. "matrix" decodes the picture, null = the one of the video. */
 export interface ColorOptions { video: string; time: number; matrix: FileMatrix | null; points: { x: number; y: number }[] }
 
-/** "elapsed" is only for a render. */
-export interface Progress { label: string; percent: number | null; cancellable: boolean; elapsed?: number }
+/** "job" is the number to cancel it with, null when that is not possible. "elapsed" is only for a render. */
+export interface Progress { label: string; percent: number | null; job: number | null; elapsed?: number }
 /** canInstall is false when the user has to install the package. */
 export interface Update { version: string; canInstall: boolean }
 export interface LibraryItem { file: string; fragment: Fragment }
@@ -61,6 +61,10 @@ export interface Episode { path: string; /** The translation file. */ work: stri
 /** saveDir and subsDir: '' = beside the video. */
 export interface Folder { path: string; saveDir: string; subsDir: string; episodes: Episode[] }
 export type FileKind = 'project' | 'video' | 'track'
+/** isOwn = the files belong to the user. isReady = they are on the disk. */
+export interface SpeechModel { id: string; name: string; isOwn: boolean; isReady: boolean }
+/** "language" is '' for the language of the audio track. */
+export interface SpeechOptions { video: string; start: number; end: number; model: string; language: '' | 'ja' | 'zh' }
 
 export interface Api {
   settings(): Settings
@@ -99,6 +103,19 @@ export interface Api {
   /** "#RRGGBB" for each point of the video picture, without subtitles. */
   colors(o: ColorOptions): Promise<string[]>
 
+  speechModels(): Promise<SpeechModel[]>
+  /** false when the user cancelled it. */
+  downloadSpeech(): Promise<boolean>
+  /** Downloads the engine when it is missing. false when the user cancelled it. */
+  prepareSpeech(): Promise<boolean>
+  /** Asks for the files. null when the user changed their mind. */
+  addSpeechModel(): Promise<string | null>
+  removeSpeechModel(id: string): Promise<void>
+  unloadSpeech(): Promise<void>
+  onSpeechLoaded(cb: (isLoaded: boolean) => void): () => void
+  /** Empty when nobody speaks. */
+  transcribe(o: SpeechOptions): Promise<string>
+
   saveAss(path: string, text: string): Promise<void>
   backup(path: string): Promise<void>
   openBackups(path: string): Promise<void>
@@ -120,7 +137,8 @@ export interface Api {
 
   exportVideo(o: ExportOptions): Promise<string | null>
   exportClip(o: ClipOptions): Promise<string | null>
-  cancelExport(): Promise<void>
+  /** Any job of the status bar, not only an export. */
+  cancelExport(job: number): Promise<void>
   onProgress(cb: (p: Progress | null) => void): () => void
 
   /** null = this is the latest version. */

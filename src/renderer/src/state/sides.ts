@@ -1,6 +1,6 @@
 /** The side panel: blocks one under another, each with its own tabs. */
 
-export const TABS = ['episodes', 'chat', 'glossary', 'fragments', 'signs', 'styles'] as const
+export const TABS = ['episodes', 'chat', 'glossary', 'fragments', 'signs', 'styles', 'speech'] as const
 export type Tab = (typeof TABS)[number]
 
 /** "size" is the share of the height. "id" stays when the tabs change. */

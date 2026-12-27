@@ -4,6 +4,7 @@ import type { Term } from '../../../shared/glossary'
 import { segmentsFromChapters } from '../../../shared/segments'
 import { visible } from '../../../shared/tags'
 import { readTrack, type Track } from '../../../shared/tracks'
+import type { Transcript } from '../../../shared/transcripts'
 import { chat, type ChatState, endChat } from './chat'
 import { edit, editor, loadDoc, select } from './editor'
 import { layout, openTab } from './layout'
@@ -11,6 +12,7 @@ import { fail, notify } from './notice'
 import { player } from './player'
 import { settings } from './settings'
 import { createStore } from './store'
+import { transcripts } from './transcripts'
 
 export interface ProjectState {
   video: OpenedVideo | null
@@ -44,7 +46,7 @@ let opened = 0
 let timer: ReturnType<typeof setTimeout> | undefined
 
 /** What we remember about an episode besides the subtitles. */
-interface Session { active: number; time: number; added: string[]; shown: string[]; chat: ChatState; ids: LineIds; track?: string }
+interface Session { active: number; time: number; added: string[]; shown: string[]; chat: ChatState; ids: LineIds; track?: string; heard?: Transcript[] }
 
 const isSaved = (): boolean => editor.get().doc === savedDoc && project.get().terms === savedTerms
 
@@ -53,7 +55,7 @@ function currentSession(): Session {
   const { tracks, shown } = project.get()
   return {
     active: doc.lines.findIndex((l) => l.id === active), time: player.time(),
-    added: tracks.flatMap((t) => t.path ?? []), shown, chat: { ...chat.get(), busy: false }, ids: idsOf(doc), track: doc.track
+    added: tracks.flatMap((t) => t.path ?? []), shown, chat: { ...chat.get(), busy: false }, ids: idsOf(doc), track: doc.track, heard: transcripts.get().items
   }
 }
 
@@ -193,6 +195,7 @@ async function load(file: string, opening: number): Promise<boolean> {
   chat.set({
     messages: [], session: null, agent: undefined, ...(now.path === path ? chat.get() : session?.chat), busy: false, ...(isEdited || known ? {} : { session: null })
   })
+  if (now.path !== path) transcripts.set({ items: session?.heard ?? [] })
   savedDoc = doc
   savedTerms = terms
   hasFile = isWorkFile || isEdited

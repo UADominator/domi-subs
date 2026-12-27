@@ -1,5 +1,6 @@
 import type { Agent } from '../../../shared/settings'
 import { formatTime } from '../../../shared/time'
+import { clip } from './clip'
 import { editor } from './editor'
 import { loadLocalFonts } from './fonts'
 import { player } from './player'
@@ -18,7 +19,7 @@ const TOOL_LABELS: Record<string, string> = {
   set_timing: 'Змінює час', get_glossary: 'Читає глосарій', set_terms: 'Доповнює глосарій', get_issues: 'Перевіряє',
   get_frame: 'Дивиться кадр', get_details: 'Читає теги', shift_rows: 'Змінює час', add_lines: 'Додає рядки', delete_lines: 'Видаляє рядки',
   edit_lines: 'Оформлює рядки', get_styles: 'Читає стилі', set_styles: 'Змінює стилі', get_fonts: 'Шукає шрифти', set_animation: 'Робить анімацію',
-  get_colors: 'Бере колір із кадру', read_burned_text: 'Розпізнає текст на відео', add_shapes: 'Додає фігури', edit_shapes: 'Змінює фігури',
+  get_colors: 'Бере колір із кадру', read_burned_text: 'Розпізнає текст на відео', transcribe_audio: 'Слухає фразу', get_transcripts: 'Читає розпізнане', add_shapes: 'Додає фігури', edit_shapes: 'Змінює фігури',
   add_background: 'Додає фон під текст',
   merge_frames: 'Об’єднує кадри', mark_segment: 'Позначає частину серії', unmark_segment: 'Прибирає позначку', list_fragments: 'Переглядає фрагменти',
   save_fragment: 'Зберігає фрагмент', insert_fragment: 'Вставляє фрагмент', delete_fragment: 'Видаляє фрагмент'
@@ -57,7 +58,9 @@ function editorContext(): string {
   const { doc, selected } = editor.get()
   const rows = doc.lines.flatMap((l, i) => (selected.has(l.id) ? [i + 1] : []))
   const list = rows.length > 1 && rows.at(-1)! - rows[0] === rows.length - 1 ? `${rows[0]}-${rows.at(-1)}` : rows.join(', ')
-  return `[Editor: selected rows ${list || 'none'}; playhead ${formatTime(player.time())}]`
+  const { range } = clip.get()
+  const marked = range ? `; marked fragment ${formatTime(range.start)}-${formatTime(range.end)}` : ''
+  return `[Editor: selected rows ${list || 'none'}; playhead ${formatTime(player.time())}${marked}]`
 }
 
 export function sendMessage(text: string): void {

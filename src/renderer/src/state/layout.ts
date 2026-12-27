@@ -1,3 +1,4 @@
+import type { SpeechOptions } from '../../../shared/api'
 import { type Block, checkedBlocks, oneBlock, type Tab, withOpenTab } from './sides'
 import { createStore } from './store'
 
@@ -27,6 +28,9 @@ export interface Layout {
   folder: string | null
   /** Changed styles are kept for other episodes. */
   autoSaveStyles: boolean
+  /** null = the first one that is ready. */
+  speechModel: string | null
+  speechLanguage: SpeechOptions['language']
   /** Opened files, the latest first. */
   recent: string[]
 }
@@ -34,7 +38,7 @@ export interface Layout {
 const KEY = 'layout'
 const INITIAL: Layout = {
   side: 380, top: 46, wave: 110, video: 58, blocks: oneBlock('chat'), volume: 1, muted: false, waveScale: 0.1, grouped: true,
-  playMode: 'free', follow: true, lastFile: null, folder: null, autoSaveStyles: true, recent: []
+  playMode: 'free', follow: true, lastFile: null, folder: null, autoSaveStyles: true, speechModel: null, speechLanguage: '', recent: []
 }
 
 function read(): Partial<Layout> {

@@ -399,7 +399,7 @@ export function Waveform() {
   }
   return (
     <div className="timeline">
-    <canvas ref={canvas} className="wave" tabIndex={0} data-tip="Кліп: Alt + перетягування"
+    <canvas ref={canvas} className="wave" tabIndex={0} data-tip="Виділити фрагмент: Alt + перетягування"
       onKeyDown={(e) => {
         if (!e.ctrlKey || e.code !== 'KeyA') return
         e.preventDefault()

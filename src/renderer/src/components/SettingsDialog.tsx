@@ -31,7 +31,7 @@ export function TextInput({ value, onChange, rows }: { value: string; onChange: 
   return rows ? <textarea rows={rows} {...props} onChange={(e) => setDraft(e.target.value)} /> : <input {...props} onChange={(e) => setDraft(e.target.value)} />
 }
 
-function General({ value: { files, playback, checks }, change }: PageProps) {
+function General({ value: { files, playback, checks, speech }, change }: PageProps) {
   const chooseFolder = attempt(async () => { const dir = await window.api.pickFolder(); if (dir) change('files', { libraryDir: dir }) })
   return <>
     <Row label="Крок перемотування" note="у секундах, клавіші ← →"><NumberInput label="Крок" value={playback.seekStepSeconds} onChange={(seekStepSeconds) => change('playback', { seekStepSeconds })} /></Row>
@@ -40,6 +40,7 @@ function General({ value: { files, playback, checks }, change }: PageProps) {
     <Row label="Затримка автозбереження" note="у секундах після зміни"><NumberInput label="Затримка" value={files.autosaveDelayMs / 1000} onChange={(s) => change('files', { autosaveDelayMs: s * 1000 })} /></Row>
     <Row label="Кількість попередніх версій" note="на кожну серію"><NumberInput label="Версій" value={files.backupsPerEpisode} onChange={(backupsPerEpisode) => change('files', { backupsPerEpisode })} /></Row>
     <Row label="Зберігати кеш відео" note="днів після останнього відкриття"><NumberInput label="Днів" value={files.cacheDays} onChange={(cacheDays) => change('files', { cacheDays })} /></Row>
+    <Row label="Тримати модель розпізнавання в пам’яті" note="хвилин після останньої фрази"><NumberInput label="Хвилин" value={speech.idleMinutes} onChange={(idleMinutes) => change('speech', { idleMinutes })} /></Row>
     <div className="setting"><span>Папка бібліотеки фрагментів<small>{files.libraryDir || 'Стандартна'}</small></span>
       {files.libraryDir && <IconButton icon={X} label="Повернути стандартну папку" onClick={() => change('files', { libraryDir: '' })} />}
       <button onClick={chooseFolder}><FolderOpen size={15} />Огляд…</button>

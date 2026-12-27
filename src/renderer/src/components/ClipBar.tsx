@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Play, Scissors, X } from 'lucide-react'
+import { AudioLines, Play, Scissors, X } from 'lucide-react'
 import { serializeAss } from '../../../shared/document'
 import { clip } from '../state/clip'
 import { editor } from '../state/editor'
@@ -7,6 +7,7 @@ import { attempt, notify } from '../state/notice'
 import { player } from '../state/player'
 import { project } from '../state/project'
 import { settings } from '../state/settings'
+import { recognize, speech } from '../state/speech'
 import { IconButton, TimeInput } from './ui'
 
 const FORMATS = [
@@ -18,14 +19,16 @@ const FORMATS = [
 export function ClipBar() {
   const { range } = clip.use()
   const { video } = project.use()
+  const { running } = speech.use()
   const [isOpen, setOpen] = useState(false)
   if (!range && isOpen) setOpen(false)
   if (!range || !video) return null
   return <>
     <div className="clip-bar">
-      <span>Кліп {((range.end - range.start) / 1000).toFixed(1).replace('.', ',')} с</span>
-      <IconButton icon={Play} label="Відтворити кліп" onClick={() => player.playRange(range.start, range.end)} />
-      <button className="primary" onClick={() => setOpen(true)}><Scissors size={14} />Зберегти…</button>
+      <span>{((range.end - range.start) / 1000).toFixed(1).replace('.', ',')} с</span>
+      <IconButton icon={Play} label="Відтворити фрагмент" onClick={() => player.playRange(range.start, range.end)} />
+      <button data-tip="Розпізнати мовлення у фрагменті" disabled={running > 0} onClick={attempt(() => recognize(range.start, range.end))}><AudioLines size={14} />Розпізнати</button>
+      <button data-tip="Зберегти фрагмент як відеокліп" onClick={() => setOpen(true)}><Scissors size={14} />Зберегти</button>
       <IconButton icon={X} label="Прибрати позначку" onClick={() => clip.set({ range: null })} />
     </div>
     {isOpen && <ClipDialog start={range.start} end={range.end} duration={video.duration} close={() => setOpen(false)} />}

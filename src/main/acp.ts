@@ -23,6 +23,8 @@ const SHELL_MS = 5000
 const MARK = '--domi-path--'
 /** Silence that ends the replay of an old chat. */
 const REPLAY_SILENCE_MS = 300
+/** Some agents give up on a tool that is silent for a minute, and speech recognition can take longer. */
+const PROGRESS_MS = 10_000
 const OPENCODE_AGENT = 'domi-subs'
 
 interface Launch { command: string; env?: Record<string, string>; login?: string; /** Session mode with only our tools. */ mode?: string; /** Shown when the agent exits. */ hint?: string }
@@ -66,7 +68,14 @@ async function startToolServer(token: string): Promise<Server> {
     if (req.headers.authorization !== `Bearer ${token}`) { res.writeHead(401).end(); return }
     const mcp = new McpServer({ name: SERVER, version: app.getVersion() })
     for (const [name, [description, inputSchema]] of Object.entries(TOOLS)) {
-      mcp.registerTool(name, { description, inputSchema }, (args: unknown) => runTool(callForAgent, name, args))
+      mcp.registerTool(name, { description, inputSchema }, async (args: unknown, { _meta, sendNotification }) => {
+        const progressToken = _meta?.progressToken
+        let progress = 0
+        const timer = progressToken === undefined ? undefined : setInterval(() => {
+          sendNotification({ method: 'notifications/progress', params: { progressToken, progress: ++progress } }).catch(() => {})
+        }, PROGRESS_MS)
+        try { return await runTool(callForAgent, name, args) } finally { clearInterval(timer) }
+      })
     }
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
     res.on('close', () => { void mcp.close() })

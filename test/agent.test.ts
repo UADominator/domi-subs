@@ -16,7 +16,7 @@ vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} })
 vi.stubGlobal('window', {
   queryLocalFonts: async () => [{ family: 'Arial' }, { family: 'Comic Sans MS' }],
   api: {
-    settings: () => settings, onSettings: on, onSettingsError: on, onSpellReady: on, onChat: on, isBadWord: () => false,
+    settings: () => settings, onSettings: on, onSettingsError: on, onSpellReady: on, onSpeechLoaded: on, onChat: on, isBadWord: () => false,
     savedStyles: async () => [], library: async () => files,
     saveFragment: async (fragment: Fragment) => { const file = `${fragment.name}.subfrag`; files = [...files.filter((f) => f.file !== file), { file, fragment }] },
     deleteFragment: async (file: string) => { files = files.filter((f) => f.file !== file) },
