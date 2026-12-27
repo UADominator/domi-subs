@@ -115,7 +115,7 @@ async function installEngine(remote: Remote, onBytes: (done: number) => void, si
 
 async function install(models: Remote[], onProgress: OnProgress, signal: AbortSignal): Promise<void> {
   const engine = ENGINES[`${process.platform}-${process.arch}`]
-  if (!engine) throw new Error('Розпізнавання мовлення не працює на цьому комп’ютері')
+  if (!engine) throw new Error('Розпізнавання не працює на цьому комп’ютері')
   const jobs = [
     ...(existsSync(engineDir()) ? [] : [{ remote: engine, run: installEngine }]),
     ...models.filter((r) => !existsSync(fileOf(r))).map((remote) => ({
@@ -244,7 +244,7 @@ async function serverFor(files: Files, signal?: AbortSignal): Promise<Live> {
   const props = await fetch(`${mine.url}/props`, { headers: { Authorization: `Bearer ${key}` } }).then((r) => r.json()) as { modalities?: { audio?: boolean } }
   if (!props.modalities?.audio) {
     await stopSpeech()
-    throw new Error(`Модель «${files.name}» не розпізнає мовлення`)
+    throw new Error(`Модель «${files.name}» не розпізнає звук`)
   }
   sendToPage('speechLoaded', true)
   return mine

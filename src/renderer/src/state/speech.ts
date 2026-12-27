@@ -46,7 +46,7 @@ export async function transcribe(start: number, end: number, { video } = project
   if (!video) throw new Error('Спочатку відкрийте відео')
   await refreshModels()
   const model = currentModel()
-  if (!model) throw new Error('Немає моделі. Додайте її у вкладці «Розпізнавання».')
+  if (!model) throw new Error('Немає моделі. Додайте її у вкладці «Розпізнати».')
   speech.set({ running: speech.get().running + 1 })
   try {
     const text = await window.api.transcribe({ video: video.path, start, end, model: model.id, language: layout.get().speechLanguage })
@@ -70,7 +70,7 @@ export async function recognize(start: number, end: number): Promise<void> {
   await refreshModels()
   // The panel offers to get one.
   if (!currentModel() || !await window.api.prepareSpeech()) return
-  if (!await transcribe(start, end, opened, items)) notify('Мовлення не знайдено')
+  if (!await transcribe(start, end, opened, items)) notify('Не розпізнано')
 }
 
 export function askAbout(t: Transcript): void {

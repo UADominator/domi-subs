@@ -27,7 +27,7 @@ export function ClipBar() {
     <div className="clip-bar">
       <span>{((range.end - range.start) / 1000).toFixed(1).replace('.', ',')} с</span>
       <IconButton icon={Play} label="Відтворити фрагмент" onClick={() => player.playRange(range.start, range.end)} />
-      <button data-tip="Розпізнати мовлення у фрагменті" disabled={running > 0} onClick={attempt(() => recognize(range.start, range.end))}><AudioLines size={14} />Розпізнати</button>
+      <button data-tip="Розпізнати фрагмент" disabled={running > 0} onClick={attempt(() => recognize(range.start, range.end))}><AudioLines size={14} />Розпізнати</button>
       <button data-tip="Зберегти фрагмент як відеокліп" onClick={() => setOpen(true)}><Scissors size={14} />Зберегти</button>
       <IconButton icon={X} label="Прибрати позначку" onClick={() => clip.set({ range: null })} />
     </div>

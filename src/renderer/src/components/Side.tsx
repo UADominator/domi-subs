@@ -17,7 +17,7 @@ const PANELS: Record<Tab, [title: string, panel: ComponentType]> = {
   fragments: ['Фрагменти', FragmentsPanel],
   signs: ['Написи', SignPanel],
   styles: ['Стилі', StylesPanel],
-  speech: ['Розпізнавання', SpeechPanel]
+  speech: ['Розпізнати', SpeechPanel]
 }
 
 const MIN_DRAG = 5

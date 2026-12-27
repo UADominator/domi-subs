@@ -14,7 +14,7 @@ import { addModel, askAbout, currentModel, downloadModel, refreshModels, removeM
 import { correctTranscript, removeTranscript, transcripts } from '../state/transcripts'
 import { IconButton, Menu, MenuItem } from './ui'
 
-const LANGUAGES = { '': 'Як у відео', ja: 'Японська', zh: 'Китайська' }
+const LANGUAGES = { '': 'Автоматично', ja: 'Японська', zh: 'Китайська' }
 const DOWNLOAD = 'Завантажити Qwen3-ASR (2,6 ГБ)'
 
 function Models() {
