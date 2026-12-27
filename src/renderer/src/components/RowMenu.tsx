@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Check, CircleHelp, Clipboard, ClipboardPaste, CopyCheck, Plus, Repeat, Sparkles, Trash2 } from 'lucide-react'
 import { sendMessage } from '../state/chat'
-import { COMMANDS, copyLines, pasteLines } from '../state/commands'
+import { COMMANDS, copyLines, pasteLines, playLine } from '../state/commands'
 import { addLine, keepOriginal, setStatus } from '../state/editor'
 import { openTab } from '../state/layout'
 import { settings } from '../state/settings'
@@ -25,7 +25,7 @@ export function RowMenu({ x, y, close }: { x: number; y: number; close: () => vo
   const translate = (): void => { openTab('chat'); sendMessage(settings().claude.translateSelected) }
   return (
     <div ref={box} className="popup floating" onClick={close}>
-      <MenuItem icon={Repeat} onClick={COMMANDS.replay}>Відтворити</MenuItem>
+      <MenuItem icon={Repeat} onClick={playLine}>Відтворити</MenuItem>
       <MenuItem icon={Sparkles} onClick={translate}>Перекласти за допомогою ШІ</MenuItem>
       <hr />
       <MenuItem icon={Check} onClick={() => setStatus('ok')}>Готово</MenuItem>

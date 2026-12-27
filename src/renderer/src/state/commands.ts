@@ -49,8 +49,8 @@ const MODE_ON: Record<PlayMode, string> = { free: 'У кінці рядка: п�
 
 export function setMode(playMode: PlayMode): void {
   layout.set({ playMode })
-  // The end of a replay must not stop the loop.
-  if (playMode === 'loop') player.stopAt = null
+  // The end of a replay must not stop the loop or the free playback.
+  if (playMode !== 'stop') player.stopAt = null
 }
 
 /** The second press turns the mode off. */
@@ -66,6 +66,14 @@ function toggleFollow(): void {
   notify(follow ? 'Рядок, який відтворюється, виділяється' : 'Рядок, який відтворюється, не виділяється')
 }
 
+export function playLine(): void {
+  const lines = targetLines()
+  if (!lines.length) return
+  // In the loop mode the end of the line must not stop the playback.
+  if (layout.get().playMode === 'loop') player.playFrom(Math.min(...lines.map((l) => l.start)))
+  else player.playRange(Math.min(...lines.map((l) => l.start)), Math.max(...lines.map((l) => l.end)))
+}
+
 export const COMMANDS: Record<Command, () => void> = {
   save: attempt(save),
   undo,
@@ -73,10 +81,7 @@ export const COMMANDS: Record<Command, () => void> = {
   play: () => player.toggle(),
   replay: () => {
     const lines = targetLines()
-    if (!lines.length) return
-    // In the loop mode the end of the line must not stop the playback.
-    if (layout.get().playMode === 'loop') player.playFrom(Math.min(...lines.map((l) => l.start)))
-    else player.playRange(Math.min(...lines.map((l) => l.start)), Math.max(...lines.map((l) => l.end)))
+    if (lines.length) player.seekInto(Math.min(...lines.map((l) => l.start)))
   },
   startHere: () => setStart(Math.round(player.time())),
   endHere: () => setEnd(Math.round(player.time())),

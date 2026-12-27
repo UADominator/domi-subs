@@ -13,7 +13,7 @@ const { addLine, editor, loadDoc, select } = await import('../src/renderer/src/s
 const { addBackground, addShape } = await import('../src/renderer/src/state/shapes')
 const { player } = await import('../src/renderer/src/state/player')
 const { layout } = await import('../src/renderer/src/state/layout')
-const { setMode } = await import('../src/renderer/src/state/commands')
+const { COMMANDS, setMode } = await import('../src/renderer/src/state/commands')
 
 const file = (...texts: string[]): string => `[Script Info]
 PlayResX: 1920
@@ -71,6 +71,26 @@ test('the loop mode goes past the end of a replay', () => {
   setMode('loop')
   expect(player.stopAt).toBeNull()
   expect(layout.get().playMode).toBe('loop')
+})
+
+test('the end of a replay does not stop the playback after the mode is turned off', () => {
+  setMode('stop')
+  player.playRange(0, 1000)
+  setMode('free')
+  expect(player.stopAt).toBeNull()
+})
+
+test('the replay key goes to the start of the line and does not play or stop the video', () => {
+  const old = player.el
+  const play = vi.fn()
+  player.el = { currentTime: 2.5, paused: true, play } as unknown as HTMLVideoElement
+  loadDoc(parseAss(file('Text')))
+  select(editor.get().doc.lines)
+  COMMANDS.replay()
+  expect(player.time()).toBeCloseTo(1000 + 1000 / player.fps)
+  expect(play).not.toHaveBeenCalled()
+  expect(player.stopAt).toBeNull()
+  player.el = old
 })
 
 test('a new line starts with the frame on screen, not in the middle of it', () => {
