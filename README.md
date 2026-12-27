@@ -50,7 +50,7 @@ In the install folder on Windows:
 | `data\backups\` | Earlier copies of the translations, up to 20 for each episode |
 | `data\library\` | Reusable fragments |
 | `data\styles.json`, `data\words.txt`, `data\folders.json` | Saved styles, your spellchecker words and the folder choices |
-| `data\speech\` | The speech model and llama.cpp, only after you download them |
+| `data\speech\` | The speech models and their engines (llama.cpp, whisper.cpp), only after you download them |
 | `data\media-cache\` | Temporary video data, deleted after 14 days without use |
 
 The other files in `data\` hold the window position and Electron data.
@@ -72,7 +72,7 @@ In Windows: optional shortcuts on the desktop and in the Start menu, and an entr
 - A style editor with a preview. Changed styles are kept for other episodes.
 - A chat with an AI agent beside the editor, a glossary and a Ukrainian spellchecker. The agent can also look at a video frame, read its colours and burned-in text, draw shapes, edit timing, styles and sign animation, and use fragments.
 - Sign placement and animation, shapes and text backgrounds, reusable fragments, text recognition from image subtitles and from the picture.
-- Speech recognition for Japanese, Chinese and other languages: hold Alt and drag on the timeline, then press "Розпізнати". The app downloads Qwen3-ASR (2.6 GB) when you ask for it, or uses your own `.gguf` audio model for llama.cpp. The sound stays on your computer. The agent in the chat can listen too.
+- Speech recognition for Japanese, Chinese and other languages: hold Alt and drag on the timeline, then press "Розпізнати". The app downloads Qwen3-ASR or Anime Whisper (Japanese only) when you ask for it. It can also use your own model: `.gguf` for llama.cpp or `.bin` for whisper.cpp. The sound stays on your computer. The agent in the chat can listen too.
 - Short clips: mark a part of the timeline in the same way, then save it. Subtitles and the vertical 9:16 format are optional.
 - Export to a burned-in video, a video with a subtitle track, or a plain `.ass` file.
 

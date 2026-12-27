@@ -12,6 +12,7 @@ import { editLines, editor } from './editor'
 import { player } from './player'
 import { project, setTerms } from './project'
 import { issuesOf } from './rows'
+import { readyModels, refreshModels } from './speech'
 
 /** Tools for Claude. The descriptions are in src/main/claude.ts. */
 
@@ -82,7 +83,8 @@ function addTerms(items: (Omit<Term, 'note'> & { note?: string })[]): string {
   return 'Done'
 }
 
-function getState(): string {
+async function getState(): Promise<string> {
+  await refreshModels()
   const { doc, selected } = editor.get()
   const all = rows()
   const { width, height } = playRes(doc.head)
@@ -91,6 +93,7 @@ function getState(): string {
     `Rows: numbers 1-${doc.lines.length}, untranslated: ${all.filter(isUntranslated).length}`,
     `Script frame: ${width}x${height}, ${Math.round(player.fps * 1000) / 1000} frames per second`,
     `Segments: ${doc.segments.map((s) => `${s.name} ${formatTime(s.start)}-${formatTime(s.end)}`).join('; ') || 'none'}`,
+    `Speech models: ${readyModels()}`,
     `Selected rows: ${all.filter((r) => r.group.lines.some((l) => selected.has(l.id))).map((r) => r.number).join(', ') || 'none'}`
   ].join('\n')
 }

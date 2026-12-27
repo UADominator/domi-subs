@@ -2,15 +2,15 @@ import { isSamePhrase, MAX_SPEECH_MS, overlaps, type Transcript } from '../../..
 import { transcribe } from './speech'
 import { transcripts } from './transcripts'
 
-const describe = (t: Transcript): string => `${t.start}-${t.end}: ${t.text}${t.edited ? ' (corrected by the user)' : ''}`
+const describe = (t: Transcript): string => `${t.start}-${t.end}: ${t.text}${t.edited ? ' (corrected by the user)' : ` (${t.model})`}`
 
-async function transcribeAudio({ start, end }: { start: number; end: number }): Promise<string> {
+async function transcribeAudio({ start, end, model }: { start: number; end: number; model?: string }): Promise<string> {
   if (end <= start) throw new Error('"end" must be after "start"')
   if (end - start > MAX_SPEECH_MS) throw new Error(`At most ${MAX_SPEECH_MS / 1000} seconds at a time`)
   // A new result would take the place of the correction.
   const corrected = transcripts.get().items.find((t) => t.edited && isSamePhrase(t, { start, end }))
   if (corrected) return describe(corrected)
-  const found = await transcribe(start, end)
+  const found = await transcribe(start, end, undefined, undefined, model)
   return found ? describe(found) : 'No speech found there'
 }
 

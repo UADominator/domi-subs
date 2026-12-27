@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Copy, Download, Ellipsis, FilePlus2, Play, PowerOff, Sparkles, Trash2, X } from 'lucide-react'
+import type { SpeechModel } from '../../../shared/api'
 import { AGENT_NAMES } from '../../../shared/settings'
 import { formatTime } from '../../../shared/time'
 import type { Transcript } from '../../../shared/transcripts'
@@ -15,19 +16,20 @@ import { correctTranscript, removeTranscript, transcripts } from '../state/trans
 import { IconButton, Menu, MenuItem } from './ui'
 
 const LANGUAGES = { '': 'Автоматично', ja: 'Японська', zh: 'Китайська' }
-const DOWNLOAD = 'Завантажити Qwen3-ASR (2,6 ГБ)'
+const ADD = 'Додати свою модель (.gguf, .bin)'
+const downloadLabel = ({ name, size }: SpeechModel): string => `Завантажити ${name} (${(size / 1e9).toFixed(1).replace('.', ',')} ГБ)`
 
 function Models() {
   const { models, running, isLoaded } = speech.use()
   const { speechLanguage } = layout.use()
   const ready = models.filter((m) => m.isReady)
   const current = currentModel()
-  const canDownload = models.some((m) => !m.isOwn && !m.isReady)
+  const offered = models.filter((m) => !m.isOwn && !m.isReady)
   if (!current) return (
     <div className="card">
       <p>Потрібна модель. Вона працює локально, звук нікуди не надсилається.</p>
-      {canDownload && <button className="primary" onClick={attempt(downloadModel)}><Download size={15} />{DOWNLOAD}</button>}
-      <button onClick={attempt(addModel)}><FilePlus2 size={15} />Додати свою модель (.gguf)</button>
+      {offered.map((m, i) => <button key={m.id} className={i ? undefined : 'primary'} onClick={attempt(() => downloadModel(m.id))}><Download size={15} />{downloadLabel(m)}</button>)}
+      <button onClick={attempt(addModel)}><FilePlus2 size={15} />{ADD}</button>
     </div>
   )
   return (
@@ -40,8 +42,8 @@ function Models() {
       </select>
       {isLoaded && <IconButton icon={PowerOff} label="Вивантажити модель із пам’яті" disabled={running > 0} onClick={attempt(window.api.unloadSpeech)} />}
       <Menu icon={Ellipsis} label="Моделі">
-        {canDownload && <MenuItem icon={Download} onClick={attempt(downloadModel)}>{DOWNLOAD}</MenuItem>}
-        <MenuItem icon={FilePlus2} onClick={attempt(addModel)}>Додати свою модель (.gguf)</MenuItem>
+        {offered.map((m) => <MenuItem key={m.id} icon={Download} onClick={attempt(() => downloadModel(m.id))}>{downloadLabel(m)}</MenuItem>)}
+        <MenuItem icon={FilePlus2} onClick={attempt(addModel)}>{ADD}</MenuItem>
         <MenuItem icon={Trash2} disabled={running > 0} onClick={attempt(() => removeModel(current))}>{current.isOwn ? 'Прибрати' : 'Видалити'} «{current.name}»</MenuItem>
       </Menu>
     </div>

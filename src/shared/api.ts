@@ -62,7 +62,7 @@ export interface Episode { path: string; /** The translation file. */ work: stri
 export interface Folder { path: string; saveDir: string; subsDir: string; episodes: Episode[] }
 export type FileKind = 'project' | 'video' | 'track'
 /** isOwn = the files belong to the user. isReady = they are on the disk. */
-export interface SpeechModel { id: string; name: string; isOwn: boolean; isReady: boolean }
+export interface SpeechModel { id: string; name: string; isOwn: boolean; isReady: boolean; /** Bytes to download, with the engine. */ size: number }
 /** "language" is '' for the language of the audio track. */
 export interface SpeechOptions { video: string; start: number; end: number; model: string; language: '' | 'ja' | 'zh' }
 
@@ -105,9 +105,9 @@ export interface Api {
 
   speechModels(): Promise<SpeechModel[]>
   /** false when the user cancelled it. */
-  downloadSpeech(): Promise<boolean>
+  downloadSpeech(id: string): Promise<boolean>
   /** Downloads the engine when it is missing. false when the user cancelled it. */
-  prepareSpeech(): Promise<boolean>
+  prepareSpeech(id: string): Promise<boolean>
   /** Asks for the files. null when the user changed their mind. */
   addSpeechModel(): Promise<string | null>
   removeSpeechModel(id: string): Promise<void>

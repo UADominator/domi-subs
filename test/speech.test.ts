@@ -40,7 +40,7 @@ beforeEach(() => {
   heard = '何か出た？'
   agrees = true
   meanwhile = prepare = () => {}
-  models = [{ id: 'old', name: 'Old', isOwn: true, isReady: false }, { id: 'qwen', name: 'Qwen', isOwn: false, isReady: true }]
+  models = [{ id: 'old', name: 'Old', isOwn: true, isReady: false, size: 0 }, { id: 'qwen', name: 'Qwen', isOwn: false, isReady: true, size: 0 }]
   transcripts.set({ items: [] })
   project.set({ path: 'x.ass', video: { path: 'x.mkv', duration: 100_000 } as never })
 })
@@ -55,12 +55,20 @@ test('the same phrase with other edges is replaced, a phrase inside a longer one
 })
 
 test('the agent listens with the model that is ready, and the user sees the result', async () => {
-  expect(await call('transcribe_audio', { start: 1000, end: 2000 })).toBe('1000-2000: 何か出た？')
+  expect(await call('transcribe_audio', { start: 1000, end: 2000 })).toBe('1000-2000: 何か出た？ (Qwen)')
   expect(asked).toEqual([{ video: 'x.mkv', start: 1000, end: 2000, model: 'qwen', language: '' }])
   expect(transcripts.get().items).toMatchObject([{ text: '何か出た？', model: 'Qwen' }])
-  expect(await call('get_transcripts', { from: 0, to: 1500 })).toBe('1000-2000: 何か出た？')
+  expect(await call('get_transcripts', { from: 0, to: 1500 })).toBe('1000-2000: 何か出た？ (Qwen)')
   expect(await call('get_transcripts', { from: 2000, to: 3000 })).toContain('Nothing')
   await expect(call('transcribe_audio', { start: 0, end: 60_001 })).rejects.toThrow('60 seconds')
+})
+
+test('the agent sees the ready models and can choose one', async () => {
+  models.push({ id: 'aw', name: 'Anime Whisper', isOwn: false, isReady: true, size: 0 })
+  expect(await call('get_state', {})).toContain('Speech models: Qwen (selected); Anime Whisper\n')
+  expect(await call('transcribe_audio', { start: 1000, end: 2000, model: 'Anime Whisper' })).toBe('1000-2000: 何か出た？ (Anime Whisper)')
+  expect(asked.map((o) => o.model)).toEqual(['aw'])
+  await expect(call('transcribe_audio', { start: 1000, end: 2000, model: 'Old' })).rejects.toThrow('Є: Qwen (selected); Anime Whisper')
 })
 
 test('the agent does not replace a correction of the user', async () => {

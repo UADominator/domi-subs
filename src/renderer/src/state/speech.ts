@@ -21,10 +21,15 @@ export function currentModel(): SpeechModel | undefined {
   return ready.find((m) => m.id === layout.get().speechModel) ?? ready[0]
 }
 
-export async function downloadModel(): Promise<void> {
-  const isDone = await window.api.downloadSpeech()
+export const readyModels = (): string =>
+  speech.get().models.filter((m) => m.isReady).map((m) => m.name + (m.id === currentModel()?.id ? ' (selected)' : '')).join('; ') || 'none'
+
+export async function downloadModel(id: string): Promise<void> {
+  const isDone = await window.api.downloadSpeech(id)
   await refreshModels()
-  if (isDone) notify('Модель завантажено')
+  if (!isDone) return
+  layout.set({ speechModel: id })
+  notify('Модель завантажено')
 }
 
 export async function addModel(): Promise<void> {
@@ -42,11 +47,11 @@ export async function removeModel({ id, name, isOwn }: SpeechModel): Promise<voi
 }
 
 /** null when nobody speaks there. "known" = the phrases at the time of the question: a later correction stays. */
-export async function transcribe(start: number, end: number, { video } = project.get(), known = transcripts.get().items): Promise<Transcript | null> {
+export async function transcribe(start: number, end: number, { video } = project.get(), known = transcripts.get().items, name?: string): Promise<Transcript | null> {
   if (!video) throw new Error('Спочатку відкрийте відео')
   await refreshModels()
-  const model = currentModel()
-  if (!model) throw new Error('Немає моделі. Додайте її у вкладці «Розпізнати».')
+  const model = name === undefined ? currentModel() : speech.get().models.find((m) => m.isReady && m.name === name)
+  if (!model) throw new Error(name === undefined ? 'Немає моделі. Додайте її у вкладці «Розпізнати».' : `Немає моделі «${name}». Є: ${readyModels()}`)
   speech.set({ running: speech.get().running + 1 })
   try {
     const text = await window.api.transcribe({ video: video.path, start, end, model: model.id, language: layout.get().speechLanguage })
@@ -69,7 +74,8 @@ export async function recognize(start: number, end: number): Promise<void> {
   openTab('speech')
   await refreshModels()
   // The panel offers to get one.
-  if (!currentModel() || !await window.api.prepareSpeech()) return
+  const model = currentModel()
+  if (!model || !await window.api.prepareSpeech(model.id)) return
   if (!await transcribe(start, end, opened, items)) notify('Не розпізнано')
 }
 

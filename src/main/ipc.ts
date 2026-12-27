@@ -79,17 +79,18 @@ async function askSavePath(suggested: string, extension: string): Promise<string
   return r.canceled ? null : r.filePath
 }
 
-async function pickModelFile(title: string, near?: string): Promise<string | null> {
-  const r = await dialog.showOpenDialog(window(), { title, defaultPath: near, properties: ['openFile'], filters: [{ name: title, extensions: ['gguf'] }] })
+async function pickModelFile(title: string, extensions: string[], near?: string): Promise<string | null> {
+  const r = await dialog.showOpenDialog(window(), { title, defaultPath: near, properties: ['openFile'], filters: [{ name: title, extensions }] })
   return r.canceled ? null : r.filePaths[0]
 }
 
 async function addModel(): Promise<string | null> {
-  const model = await pickModelFile('Файл моделі')
+  const model = await pickModelFile('Файл моделі', ['gguf', 'bin'])
   if (!model) return null
   if (/mmproj/i.test(basename(model))) throw new Error('Це mmproj. Виберіть основний файл моделі.')
-  const mmproj = await mmprojBeside(model) ?? await pickModelFile('Файл mmproj цієї моделі', dirname(model))
-  if (!mmproj) return null
+  const isGguf = extname(model).toLowerCase() === '.gguf'
+  const mmproj = isGguf ? await mmprojBeside(model) ?? await pickModelFile('Файл mmproj цієї моделі', ['gguf'], dirname(model)) : null
+  if (isGguf && !mmproj) return null
   const check = new AbortController()
   return withProgress('Перевірка моделі', () => check.abort(), (onProgress) => addSpeechModel(model, mmproj, onProgress, check.signal))
 }
@@ -175,8 +176,8 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
   colors: readColors,
 
   speechModels,
-  downloadSpeech: () => withProgress('Завантаження моделі', cancelSpeechDownload, downloadSpeech),
-  prepareSpeech: () => withProgress('Підготовка розпізнавання', cancelSpeechDownload, (onProgress) => prepareSpeech(onProgress)),
+  downloadSpeech: (id) => withProgress('Завантаження моделі', cancelSpeechDownload, (onProgress) => downloadSpeech(id, onProgress)),
+  prepareSpeech: (id) => withProgress('Підготовка розпізнавання', cancelSpeechDownload, (onProgress) => prepareSpeech(id, onProgress)),
   addSpeechModel: addModel,
   removeSpeechModel,
   unloadSpeech,
