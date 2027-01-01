@@ -5,7 +5,6 @@ import { isDraftCancelled } from '../state/commands'
 import { attempt, notify } from '../state/notice'
 import { keyLabel, keyName } from '../state/keys'
 import { useSettings } from '../state/settings'
-import { ENCODER_NAMES } from './ExportDialog'
 import { IconButton, NumberInput } from './ui'
 
 const COMMAND_NAMES: Record<Command, string> = {
@@ -91,10 +90,6 @@ function Signs({ value: { signs }, change }: PageProps) {
 
 function Export({ value: { export: e }, change }: PageProps) {
   return <>
-    <Row label="Кодек"><select value={e.encoder} onChange={(x) => change('export', { encoder: x.target.value as Settings['export']['encoder'] })}>
-      {Object.entries(ENCODER_NAMES).map(([k, name]) => <option key={k} value={k}>{name}</option>)}
-    </select></Row>
-    <Row label="Стиснення" note="менше значення дає кращу якість"><NumberInput label="Стиснення" value={e.quality} onChange={(quality) => change('export', { quality })} /></Row>
     <Row label="Бітрейт звуку"><TextInput value={e.audioBitrate} onChange={(audioBitrate) => change('export', { audioBitrate })} /></Row>
     <Row label="Додати до назви файлу"><TextInput value={e.nameSuffix} onChange={(nameSuffix) => change('export', { nameSuffix })} /></Row>
     <Row label="Назва доріжки в MKV"><TextInput value={e.trackTitle} onChange={(trackTitle) => change('export', { trackTitle })} /></Row>

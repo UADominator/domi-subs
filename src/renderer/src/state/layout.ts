@@ -1,9 +1,12 @@
 import type { SpeechOptions } from '../../../shared/api'
+import type { Encoder } from '../../../shared/settings'
 import { type Block, checkedBlocks, oneBlock, type Tab, withOpenTab } from './sides'
 import { createStore } from './store'
 
 /** free = play on, stop = pause at the end of the line, loop = repeat the line. */
 export type PlayMode = 'free' | 'stop' | 'loop'
+
+export interface Encoding { encoder: Encoder; quality: number }
 
 /** Kept between launches. */
 export interface Layout {
@@ -31,6 +34,9 @@ export interface Layout {
   /** null = the first one that is ready. */
   speechModel: string | null
   speechLanguage: SpeechOptions['language']
+  /** Last choices in the export and clip windows. */
+  export: Encoding
+  clip: Encoding & { vertical: boolean; withSubtitles: boolean }
   /** Opened files, the latest first. */
   recent: string[]
 }
@@ -38,7 +44,8 @@ export interface Layout {
 const KEY = 'layout'
 const INITIAL: Layout = {
   side: 380, top: 46, wave: 110, video: 58, blocks: oneBlock('chat'), volume: 1, muted: false, waveScale: 0.1, grouped: true,
-  playMode: 'free', follow: true, lastFile: null, folder: null, autoSaveStyles: true, speechModel: null, speechLanguage: '', recent: []
+  playMode: 'free', follow: true, lastFile: null, folder: null, autoSaveStyles: true, speechModel: null, speechLanguage: '', recent: [],
+  export: { encoder: 'h264_nvenc', quality: 20 }, clip: { encoder: 'h264_nvenc', quality: 20, vertical: false, withSubtitles: true }
 }
 
 function read(): Partial<Layout> {

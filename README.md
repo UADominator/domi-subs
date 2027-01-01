@@ -31,7 +31,7 @@ Download the file for your distribution from the [latest release](https://github
 
 The packages install `ffmpeg` too. For the AppImage, install `ffmpeg` yourself. The default `ffmpeg` of Fedora and openSUSE can lack the `libx264` and `libx265` encoders. In that case, install the full version from RPM Fusion or Packman.
 
-Export uses the NVIDIA encoder by default. Without an NVIDIA card, select `libx264` or `libx265` in the settings.
+Export uses the NVIDIA encoder by default. Without an NVIDIA card, select `libx264` or `libx265` in the export window and in the clip window.
 
 To update, select "Перевірити оновлення" in the "⋯" menu. The AppImage replaces itself with the new version. For a package, the app opens the download page, and you install the new file the same way. To uninstall, remove the `domi-subs` package or delete the AppImage.
 

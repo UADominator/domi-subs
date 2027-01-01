@@ -35,8 +35,7 @@ export const settingsSchema = z.object({
   }),
   preview: z.object({ proxyHeight: z.number().int().positive() }),
   export: z.object({
-    nameSuffix: z.string(), trackLanguage: z.string(), trackTitle: z.string(), audioBitrate: z.string(),
-    encoder: z.enum(ENCODERS), quality: z.number()
+    nameSuffix: z.string(), trackLanguage: z.string(), trackTitle: z.string(), audioBitrate: z.string()
   }),
   agent: z.object({ kind: z.enum(AGENTS), command: z.string() }),
   /** "model" is only for Claude, the rest is for all agents. */

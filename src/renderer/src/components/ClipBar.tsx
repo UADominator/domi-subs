@@ -3,11 +3,12 @@ import { AudioLines, Play, Scissors, X } from 'lucide-react'
 import { serializeAss } from '../../../shared/document'
 import { clip } from '../state/clip'
 import { editor } from '../state/editor'
+import { layout } from '../state/layout'
 import { attempt, notify } from '../state/notice'
 import { player } from '../state/player'
 import { project } from '../state/project'
-import { settings } from '../state/settings'
 import { recognize, speech } from '../state/speech'
+import { EncodingFields } from './ExportDialog'
 import { IconButton, TimeInput } from './ui'
 
 const FORMATS = [
@@ -36,15 +37,13 @@ export function ClipBar() {
 }
 
 function ClipDialog({ start, end, duration, close }: { start: number; end: number; duration: number; close: () => void }) {
-  const [withSubtitles, setWithSubtitles] = useState(true)
-  const [vertical, setVertical] = useState(false)
+  const { clip: choice } = layout.use()
+  const { vertical, withSubtitles, encoder, quality } = choice
+  const choose = (patch: Partial<typeof choice>): void => layout.set({ clip: { ...choice, ...patch } })
   const save = attempt(async () => {
     close()
-    const { encoder, quality } = settings().export
     const out = await window.api.exportClip({
-      video: project.get().video!.path, ass: withSubtitles ? serializeAss(editor.get().doc, true) : null, start, end, vertical, quality,
-      // Many messengers and browsers do not play HEVC.
-      encoder: encoder === 'hevc_nvenc' ? 'h264_nvenc' : encoder === 'libx265' ? 'libx264' : encoder
+      video: project.get().video!.path, ass: withSubtitles ? serializeAss(editor.get().doc, true) : null, start, end, vertical, encoder, quality
     })
     if (out) notify(`Кліп збережено: ${out}`)
   })
@@ -59,11 +58,12 @@ function ClipDialog({ start, end, duration, close }: { start: number; end: numbe
         </div>
         {FORMATS.map((f) => (
           <label key={f.title} className={`choice ${f.vertical === vertical ? 'on' : ''}`}>
-            <input type="radio" name="format" checked={f.vertical === vertical} onChange={() => setVertical(f.vertical)} />
+            <input type="radio" name="format" checked={f.vertical === vertical} onChange={() => choose({ vertical: f.vertical })} />
             <span>{f.title}<small>{f.note}</small></span>
           </label>
         ))}
-        <label><input type="checkbox" checked={withSubtitles} onChange={(e) => setWithSubtitles(e.target.checked)} /> Із субтитрами</label>
+        <EncodingFields value={choice} onChange={choose} />
+        <label><input type="checkbox" checked={withSubtitles} onChange={(e) => choose({ withSubtitles: e.target.checked })} /> Із субтитрами</label>
         <div className="bar end"><button onClick={close}>Скасувати</button><button className="primary" onClick={save}>Зберегти</button></div>
       </div>
     </div>

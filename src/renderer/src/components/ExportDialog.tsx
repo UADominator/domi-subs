@@ -3,6 +3,7 @@ import type { ExportOptions, SourceQuality } from '../../../shared/api'
 import { serializeAss } from '../../../shared/document'
 import { type Encoder, ENCODERS } from '../../../shared/settings'
 import { editor } from '../state/editor'
+import { type Encoding, layout } from '../state/layout'
 import { countRows } from '../state/rows'
 import { attempt, notify } from '../state/notice'
 import { project } from '../state/project'
@@ -13,7 +14,7 @@ const MODES = {
   mux: { title: 'Відео з доріжкою субтитрів', note: 'MKV, субтитри можна вимкнути' },
   ass: { title: 'Лише субтитри', note: 'ASS, без тексту оригіналу' }
 }
-export const ENCODER_NAMES: Record<Encoder, string> = {
+const ENCODER_NAMES: Record<Encoder, string> = {
   h264_nvenc: 'H.264, відеокарта, швидко', libx264: 'H.264 (x264), процесор',
   hevc_nvenc: 'H.265, відеокарта, швидко', libx265: 'H.265 (x265), процесор, найменший файл'
 }
@@ -27,12 +28,25 @@ function describe(q: SourceQuality): string {
   ].join(', ')
 }
 
+export const EncodingFields = ({ value, onChange }: { value: Encoding; onChange: (patch: Partial<Encoding>) => void }) => (
+  <div className="fields">
+    <label>Кодек
+      <select value={value.encoder} onChange={(e) => onChange({ encoder: e.target.value as Encoder })}>
+        {ENCODERS.map((x) => <option key={x} value={x}>{ENCODER_NAMES[x]}</option>)}
+      </select>
+    </label>
+    <label>Стиснення
+      <input type="range" min={14} max={30} value={value.quality} onChange={(e) => onChange({ quality: Number(e.target.value) })} data-tip="Менше значення дає кращу якість" />
+      <small>{value.quality}</small>
+    </label>
+  </div>
+)
+
 export function ExportDialog({ close }: { close: () => void }) {
   const { video, path } = project.use()
   const { doc } = editor.use()
   const [mode, setMode] = useState<keyof typeof MODES>(video ? 'burn' : 'ass')
-  const [encoder, setEncoder] = useState(settings().export.encoder)
-  const [quality, setQuality] = useState(settings().export.quality)
+  const { export: encoding } = layout.use()
   const [dropOthers, setDropOthers] = useState(true)
   const untranslated = countRows().new
 
@@ -40,7 +54,7 @@ export function ExportDialog({ close }: { close: () => void }) {
     close()
     const ass = serializeAss(doc, true)
     const { nameSuffix } = settings().export
-    const options = { video: video?.path ?? '', ass, dropOthers, encoder, quality }
+    const options = { video: video?.path ?? '', ass, dropOthers, ...encoding }
     const out = mode === 'ass'
       ? await window.api.exportAss(path!.slice(0, -settings().files.workSuffix.length) + `${nameSuffix}.ass`, ass)
       : await window.api.exportVideo({ ...options, mode } satisfies ExportOptions)
@@ -57,17 +71,7 @@ export function ExportDialog({ close }: { close: () => void }) {
           </label>
         ))}
         {mode === 'burn' && video && <small>Оригінал: {describe(video.quality)}</small>}
-        {mode === 'burn' && <div className="fields">
-          <label>Кодек
-            <select value={encoder} onChange={(e) => setEncoder(e.target.value as Encoder)}>
-              {ENCODERS.map((x) => <option key={x} value={x}>{ENCODER_NAMES[x]}</option>)}
-            </select>
-          </label>
-          <label>Стиснення
-            <input type="range" min={14} max={30} value={quality} onChange={(e) => setQuality(Number(e.target.value))} data-tip="Менше значення дає кращу якість" />
-            <small>{quality}</small>
-          </label>
-        </div>}
+        {mode === 'burn' && <EncodingFields value={encoding} onChange={(patch) => layout.set({ export: { ...encoding, ...patch } })} />}
         {mode === 'mux' && <label><input type="checkbox" checked={dropOthers} onChange={() => setDropOthers(!dropOthers)} />Прибрати інші субтитри</label>}
         {untranslated > 0 && <p className="bad">Рядків без перекладу: {untranslated}. У них залишиться оригінал.</p>}
         <div className="bar end"><button onClick={close}>Скасувати</button><button className="primary" onClick={start}>Експортувати</button></div>
