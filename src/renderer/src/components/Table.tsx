@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Languages, Layers, Plus, Replace, Search, X } from 'lucide-react'
+import { charsPerSecond } from '../../../shared/checks'
 import type { Line, Status } from '../../../shared/document'
 import { isDrawing, visible } from '../../../shared/tags'
 import { formatTime } from '../../../shared/time'
 import { type Track, textAt } from '../../../shared/tracks'
 import { COMMANDS, hint, replaceBar } from '../state/commands'
-import { addLine, countMatches, editor, replaceText, select, selectedLines, setSelection, toggleSelection } from '../state/editor'
+import { addLine, countMatches, editor, groupOf, replaceText, select, selectedLines, setSelection, toggleSelection } from '../state/editor'
 import { layout } from '../state/layout'
 import { attempt, notify } from '../state/notice'
 import { addTrack, project, toggleTrack, translateFrom } from '../state/project'
 import { countRows, currentIndex, type Filter, issuesOf, type Row, rows, toggleExpanded, view } from '../state/rows'
-import { useSettings } from '../state/settings'
+import { settings, useSettings } from '../state/settings'
 import { RowMenu } from './RowMenu'
 import { IconButton, Menu, MenuItem } from './ui'
 
@@ -81,6 +82,18 @@ function Toolbar() {
   )
 }
 
+function Speed({ line }: { line: Line }) {
+  // The speed of one frame of a sign means nothing.
+  if (line.comment || !line.text || isDrawing(line.text) || (groupOf(line.id)?.lines.length ?? 1) > 1) return <span />
+  const speed = charsPerSecond(line)
+  const limit = settings().checks.maxCharsPerSecond
+  return (
+    <span className={`speed ${speed > limit ? 'bad' : ''}`} data-tip={`Швидкість читання: ${Math.round(speed)} зн/с, межа ${limit}`}>
+      {Math.round(speed)}<i style={{ width: `${Math.min(100, (speed / limit) * 100)}%` }} />
+    </span>
+  )
+}
+
 function TableRow({ row, tracks, top, onClick, onMenu }: {
   row: Row; tracks: Track[]; top: number; onClick: (e: React.MouseEvent) => void; onMenu: (e: React.MouseEvent) => void
 }) {
@@ -105,6 +118,7 @@ function TableRow({ row, tracks, top, onClick, onMenu }: {
       </span>
       {tracks.map((t) => <span key={t.id} className="text muted">{textAt(t, line)}</span>)}
       <span className="text">{line.orig === null ? '' : cellText(line.text)}</span>
+      <Speed line={line} />
       <span className={`state ${line.status}`} data-tip={[STATUS_TITLES[line.status], ...issues.map((i) => i.text)].join('\n')}>{issues.length > 0 && '!'}</span>
     </div>
   )
@@ -179,7 +193,7 @@ export function Table() {
       <Toolbar />
       {replacing && <ReplaceBar />}
       <div className="row head">
-        <span>№</span><span>Час</span><span>Оригінал</span>{references.map((t) => <span key={t.id} data-tip={t.label}>{t.label}</span>)}<span>Переклад</span><span />
+        <span>№</span><span>Час</span><span>Оригінал</span>{references.map((t) => <span key={t.id} data-tip={t.label}>{t.label}</span>)}<span>Переклад</span><span data-tip="Швидкість читання, знаків за секунду">зн/с</span><span />
       </div>
       <div className="rows" ref={box} tabIndex={0} onScroll={(e) => setScroll(e.currentTarget.scrollTop)} onKeyDown={onKeyDown}>
         <div style={{ height: list.length * ROW_HEIGHT }}>
