@@ -61,6 +61,8 @@ main { display: grid; grid-template-rows: calc(var(--top) - 5px) 5px var(--wave)
 .video { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .screen { flex: 1; min-height: 0; background: #000; position: relative; display: flex; }
 .screen video { width: 100%; height: 100%; object-fit: contain; }
+/* The filter changes nothing, but it keeps the video out of a Windows overlay, where the GPU driver converts the colours itself. */
+.screen video.exact { filter: brightness(1); }
 .screen.catching { cursor: crosshair; }
 .video > .bar { padding: 5px 8px; }
 :fullscreen .app { visibility: hidden; }

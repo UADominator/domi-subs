@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import JASSUB from 'jassub'
 import fallbackFont from 'jassub/dist/default.woff2?url'
-import { Captions, Eye, FolderOpen, Maximize, Minimize, Pause, Play, Repeat, SkipBack, SkipForward, StepBack, StepForward, TextSelect, Volume2, VolumeX } from 'lucide-react'
+import { Captions, Eye, FolderOpen, Maximize, Minimize, Palette, Pause, Play, Repeat, SkipBack, SkipForward, StepBack, StepForward, TextSelect, Volume2, VolumeX } from 'lucide-react'
 import { type Doc, parseAss, subtitlesFor } from '../../../shared/document'
 import { formatTime } from '../../../shared/time'
 import { originalPictures } from '../../../shared/tracks'
@@ -190,6 +190,7 @@ export function Video() {
   const [original, setOriginal] = useState(false)
   /** A click catches the subtitle in the picture instead of play and pause. */
   const [catching, setCatching] = useState(false)
+  const [exactColors, setExactColors] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [overlay, setOverlay] = useState<Overlay | null>(null)
   const pictures = useMemo(() => {
@@ -238,7 +239,7 @@ export function Video() {
   return (
     <div className={`video ${isIdle ? 'idle' : ''}`}>
       <div className={`screen ${catching ? 'catching' : ''}`}>
-        <video ref={el} src={url ?? undefined} preload="auto" onClick={(e) => { if (catching) catchAt(e.clientX, e.clientY).catch(fail); else player.toggle() }}
+        <video ref={el} className={exactColors ? 'exact' : ''} src={url ?? undefined} preload="auto" onClick={(e) => { if (catching) catchAt(e.clientX, e.clientY).catch(fail); else player.toggle() }}
           onDoubleClick={() => { if (!catching) COMMANDS.fullscreen() }} onLoadedMetadata={onReady}
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => { if (url) playCopy() }} />
         {pictures.length > 0 && <PictureSubtitles pictures={pictures} />}
@@ -256,6 +257,7 @@ export function Video() {
         <IconButton icon={TextSelect} label="Розпізнати вшиті субтитри: увімкніть і клацніть текст на відео" active={catching} onClick={() => setCatching(!catching)} />
         <OverlayMenu overlay={overlay} onChange={setOverlay} />
         <IconButton icon={Eye} label="Показати оригінал" active={original} onClick={() => setOriginal(!original)} />
+        <IconButton icon={Palette} label="Точні кольори відео, як в експорті" active={exactColors} onClick={() => setExactColors(!exactColors)} />
         <IconButton icon={muted ? VolumeX : Volume2} label={muted ? 'Увімкнути звук' : 'Вимкнути звук'} onClick={() => layout.set({ muted: !muted })} />
         <input type="range" className="volume" min={0} max={1} step={0.02} value={muted ? 0 : volume} aria-label="Гучність" data-tip="Гучність"
           onChange={(e) => layout.set({ volume: Number(e.target.value), muted: false })} />

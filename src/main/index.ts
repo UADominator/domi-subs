@@ -31,8 +31,6 @@ if (!app.commandLine.hasSwitch('user-data-dir')) {
   const inPackage = process.platform === 'linux' && app.isPackaged
   app.setPath('userData', inPackage ? join(app.getPath('appData'), 'domi-subs') : join(app.getAppPath(), 'data'))
 }
-// In a Windows video overlay, the GPU driver converts the colours itself: the video stops matching the subtitles.
-app.commandLine.appendSwitch('disable_direct_composition_video_overlays')
 registerScheme()
 // Two windows with one episode would write over each other.
 const isFirst = app.requestSingleInstanceLock()
