@@ -14,6 +14,12 @@ export function formatDuration(ms: number): string {
   return minutes < 60 ? `${minutes}:${two(s % 60)}` : `${Math.floor(minutes / 60)}:${two(minutes % 60)}:${two(s % 60)}`
 }
 
+/** Each step divides the next one: small marks always meet the big ones. */
+const RULER_STEPS = [100, 500, 1000, 5000, 10_000, 30_000, 60_000]
+/** The smallest step that keeps marks "gap" pixels apart. "scale" is pixels per millisecond. */
+export const rulerStep = (scale: number, gap: number, min = 0): number =>
+  RULER_STEPS.find((s) => s >= min && s * scale >= gap) ?? RULER_STEPS[RULER_STEPS.length - 1]
+
 /** null = too early for an estimate. */
 export const remainingTime = (elapsed: number, percent: number | null): number | null =>
   percent === null || percent < 1 ? null : (elapsed * (100 - percent)) / percent

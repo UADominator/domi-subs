@@ -3,6 +3,7 @@ import type { Segment, Status } from '../../../shared/document'
 import { type Lane, layLanes } from '../../../shared/lanes'
 import { type Group, sameTiming } from '../../../shared/signs'
 import { isDrawing, visible } from '../../../shared/tags'
+import { formatDuration, rulerStep } from '../../../shared/time'
 import {
   editLines, editor, groupOf, groups, markSegment, MIN_LENGTH_MS, select, selectedLines, setSelection, shiftLines, toggleSelection
 } from '../state/editor'
@@ -21,7 +22,11 @@ interface Target { group?: Group; song?: Segment; part: Part }
 interface Drag extends Target, Span { x: number; moved: boolean; /** Move together. */ groups: Set<Group> }
 /** A selection frame. Starts at a time: it stays in place when the view scrolls. */
 interface Band { time: number; y: number; toX: number; toY: number; moved: boolean; /** For a click without a drag. */ group?: Group; ctrl: boolean; shift: boolean }
+interface Scrub { x: number; fromX: number; /** From the pointer to the playhead. */ offset: number; moved: boolean; wasPlaying: boolean; /** Last sent to the video. */ time: number | null }
 
+const FLAG_HALF = 6
+/** A playhead dragged this close to a side scrolls the view. */
+const SCROLL_ZONE = 30
 const SONG_HEIGHT = 16
 /** Fits one row of text. More lanes than fit are scrolled. */
 const MIN_LANE_HEIGHT = 22
@@ -191,6 +196,46 @@ function drawOverview(canvas: HTMLCanvasElement, viewWidth: number, duration: nu
   g.fillRect(x(player.time()) - 1, 0, 2, height)
 }
 
+function drawRuler(canvas: HTMLCanvasElement): void {
+  const { g, width, height } = prepare(canvas)
+  const { waveScale } = layout.get()
+  const big = rulerStep(waveScale, 64, 1000)
+  const small = rulerStep(waveScale, 7)
+  const end = Math.min(duration(), toMs(width))
+  g.font = '10px "Segoe UI"'
+  // A label that starts left of the view can be partly visible.
+  for (let ms = Math.max(0, Math.floor(toMs(0) / big) * big); ms <= end; ms += small) {
+    const isBig = ms % big === 0
+    const x = Math.round(toX(ms))
+    g.fillStyle = isBig ? '#6b7488' : '#3d4350'
+    g.fillRect(x, isBig ? 4 : height - 4, 1, height)
+    if (!isBig) continue
+    g.fillStyle = '#9aa2b4'
+    g.fillText(formatDuration(ms), x + 4, 11)
+  }
+  const x = toX(player.time()) + 0.75
+  g.fillStyle = '#ff5a5a'
+  g.beginPath()
+  g.moveTo(x - FLAG_HALF, 2)
+  g.lineTo(x + FLAG_HALF, 2)
+  g.lineTo(x + FLAG_HALF, height - 7)
+  g.lineTo(x, height)
+  g.lineTo(x - FLAG_HALF, height - 7)
+  g.fill()
+}
+
+/** Runs in every frame: at a side a still pointer also scrolls the view. */
+function moveScrub(scrub: Scrub, width: number): void {
+  const { x } = scrub
+  const past = x < SCROLL_ZONE ? x - SCROLL_ZONE : Math.max(0, x - width + SCROLL_ZONE)
+  if (scrub.moved && past) jumpTo(scroll.start + (Math.max(-60, Math.min(60, past)) * 0.4) / layout.get().waveScale, width)
+  const inView = toMs(Math.min(width, Math.max(0, x + scrub.offset)))
+  const time = Math.min(project.get().video?.duration ?? 0, Math.max(0, inView))
+  if (time === scrub.time) return
+  scrub.time = time
+  player.seek(time)
+}
+
 function touched(band: Band, height: number): Group[] {
   const [from, to] = [band.time, toMs(band.toX)].sort((a, b) => a - b)
   const [top, bottom] = [band.y, band.toY].sort((a, b) => a - b)
@@ -342,6 +387,8 @@ export function Waveform() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const peaks = useRef<Uint8Array | null>(null)
   const overview = useRef<HTMLCanvasElement>(null)
+  const ruler = useRef<HTMLCanvasElement>(null)
+  const scrub = useRef<Scrub | null>(null)
   const drag = useRef<Drag | null>(null)
   const band = useRef<Band | null>(null)
   /** The fixed edge of the clip that the user marks. */
@@ -372,8 +419,10 @@ export function Waveform() {
     let frame = 0
     const tick = (): void => {
       if (canvas.current) {
-        moveView(canvas.current.clientWidth, drag.current !== null || band.current !== null || pan.current !== null || clipDrag.current !== null)
+        if (scrub.current) moveScrub(scrub.current, canvas.current.clientWidth)
+        moveView(canvas.current.clientWidth, scrub.current !== null || drag.current !== null || band.current !== null || pan.current !== null || clipDrag.current !== null)
         draw(canvas.current, peaks.current, drag.current, band.current)
+        if (ruler.current) drawRuler(ruler.current)
         const { video: opened } = project.get()
         if (overview.current && opened) drawOverview(overview.current, canvas.current.clientWidth, opened.duration)
       }
@@ -397,26 +446,56 @@ export function Waveform() {
     const box = canvas.current!.getBoundingClientRect()
     return { x: e.clientX - box.left, y: e.clientY - box.top }
   }
+  const onWheel = (e: React.WheelEvent): void => {
+    const wave = canvas.current!
+    const { waveScale } = layout.get()
+    if (e.shiftKey) { scrollLanes(scroll.top + (e.deltaY || e.deltaX) / 2, wave); return }
+    if (!e.ctrlKey) { jumpTo(scroll.start + (e.deltaY || e.deltaX) / waveScale, wave.clientWidth); return }
+    const { x } = pointOf(e)
+    const under = toMs(x)
+    const next = Math.min(SCALE.max, Math.max(SCALE.min, waveScale * (e.deltaY < 0 ? 1.25 : 0.8)))
+    layout.set({ waveScale: next })
+    const { isFree } = scroll
+    jumpTo(under - x / next, wave.clientWidth)
+    scroll.isFree = isFree
+  }
   return (
     <div className="timeline">
+    <canvas ref={ruler} className="ruler" data-tip="Перетягніть, щоб змінити поточний час" onWheel={onWheel}
+      onPointerDown={(e) => {
+        if (e.button !== 0 || !video || !player.el) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        const { x } = pointOf(e)
+        const offset = toX(player.time()) - x
+        const wasPlaying = !player.el.paused
+        // Otherwise the playhead runs away from a still pointer.
+        player.el.pause()
+        scroll.target = scroll.start
+        scrub.current = { x, fromX: x, offset: Math.abs(offset) <= FLAG_HALF + 1 ? offset : 0, moved: false, wasPlaying, time: null }
+      }}
+      onPointerMove={(e) => {
+        const s = scrub.current
+        if (!s) return
+        s.x = pointOf(e).x
+        s.moved ||= Math.abs(s.x - s.fromX) > MIN_DRAG
+      }}
+      onLostPointerCapture={() => {
+        const s = scrub.current
+        if (!s) return
+        // A fast click can end before the next frame.
+        if (canvas.current) moveScrub(s, canvas.current.clientWidth)
+        scrub.current = null
+        scroll.isFree = false
+        // At the end, play() would restart the video from 0:00.
+        if (s.wasPlaying && !player.el?.ended) void player.el?.play()
+      }} />
     <canvas ref={canvas} className="wave" tabIndex={0} data-tip="Виділити фрагмент: Alt + перетягування"
       onKeyDown={(e) => {
         if (!e.ctrlKey || e.code !== 'KeyA') return
         e.preventDefault()
         setSelection(new Set(groups().filter((g) => !g.lines[0].comment).flatMap((g) => g.lines.map((l) => l.id))))
       }}
-      onWheel={(e) => {
-        const { waveScale } = layout.get()
-        if (e.shiftKey) { scrollLanes(scroll.top + (e.deltaY || e.deltaX) / 2, e.currentTarget); return }
-        if (!e.ctrlKey) { jumpTo(scroll.start + (e.deltaY || e.deltaX) / waveScale, e.currentTarget.clientWidth); return }
-        const { x } = pointOf(e)
-        const under = toMs(x)
-        const next = Math.min(SCALE.max, Math.max(SCALE.min, waveScale * (e.deltaY < 0 ? 1.25 : 0.8)))
-        layout.set({ waveScale: next })
-        const { isFree } = scroll
-        jumpTo(under - x / next, e.currentTarget.clientWidth)
-        scroll.isFree = isFree
-      }}
+      onWheel={onWheel}
       onPointerDown={(e) => {
         const { x, y } = pointOf(e)
         if (e.button === MIDDLE_BUTTON) {
